@@ -1,0 +1,57 @@
+- generic [ref=f8e1]:
+  - banner [ref=f8e3]:
+    - generic [ref=f8e4]:
+      - generic [ref=f8e18]: تِرس
+      - generic [ref=f8e19]: السعودية · كافيه
+    - navigation [ref=f8e21]:
+      - button "البيع" [ref=f8e22] [cursor=pointer]
+      - button "الفواتير" [ref=f8e23] [cursor=pointer]
+      - button "المخزون" [ref=f8e24] [cursor=pointer]
+      - button "العملاء" [ref=f8e25] [cursor=pointer]
+      - button "التقارير" [ref=f8e26] [cursor=pointer]
+      - button "الإعدادات" [ref=f8e27] [cursor=pointer]
+    - generic [ref=f8e28]:
+      - link "شاشة العميل" [ref=f8e29] [cursor=pointer]:
+        - /url: /customer-display
+      - link "شاشة المطبخ" [ref=f8e30] [cursor=pointer]:
+        - /url: /kds
+      - generic [ref=f8e31]: "ضرائب معلّقة: 0"
+      - button "Tester" [ref=f8e32] [cursor=pointer]
+      - button "قفل" [ref=f8e33] [cursor=pointer]
+      - button "إقفال الوردية" [ref=f8e34] [cursor=pointer]
+  - generic [ref=f8e36]:
+    - generic [ref=f8e38]:
+      - textbox "ابحث بالاسم أو امسح الباركود / IMEI" [active] [ref=f8e39]
+      - button "تعليق" [ref=f8e40] [cursor=pointer]
+      - button "المعلّق ( 30 )" [ref=f8e41] [cursor=pointer]:
+        - text: المعلّق (
+        - generic [ref=f8e42]: "30"
+        - text: )
+    - generic [ref=f8e44]:
+      - generic [ref=f8e45]:
+        - generic [ref=f8e46]: الفاتورة
+        - generic [ref=f8e47]:
+          - button "مبسطة B2C" [ref=f8e48] [cursor=pointer]
+          - button "ضريبية B2B" [ref=f8e49] [cursor=pointer]
+      - combobox [ref=f8e50]
+      - generic [ref=f8e51]: السلة فارغة. اختر صنفاً أو امسح الباركود.
+      - generic [ref=f8e53]:
+        - spinbutton "خصم" [ref=f8e54]
+        - spinbutton "نقاط" [ref=f8e55]
+        - textbox "كوبون" [ref=f8e56]
+      - generic [ref=f8e57]:
+        - generic [ref=f8e58]:
+          - generic [ref=f8e59]: المجموع
+          - strong [ref=f8e60]: "0.00"
+        - generic [ref=f8e61]:
+          - generic [ref=f8e62]: الضريبة
+          - strong [ref=f8e63]: "0.00"
+        - generic [ref=f8e64]:
+          - generic [ref=f8e65]: الإجمالي
+          - generic [ref=f8e66]: "0.00"
+      - button "نقدي" [ref=f8e67] [cursor=pointer]
+      - generic [ref=f8e68]:
+        - button "مدى / بطاقة" [ref=f8e69] [cursor=pointer]
+        - button "InstaPay" [ref=f8e70] [cursor=pointer]
+        - button "آجل" [ref=f8e71] [cursor=pointer]
+        - button "مقسّم" [ref=f8e72] [cursor=pointer]

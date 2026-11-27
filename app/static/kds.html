@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2E67FF">
+<title>رَزْد — شاشة التحضير والمطبخ (KDS)</title>
+<link rel="icon" type="image/svg+xml" href="/razd-mark.svg">
+<link rel="stylesheet" href="/razd-design.css">
+<script src="/razd-theme.js"></script>
+<style>
+  body { display: flex; flex-direction: column; }
+
+  .stage-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .stage-pill {
+    min-height: 44px; border: 1px solid var(--border); background: var(--surface);
+    color: var(--ink-2); padding: 6px 14px; border-radius: 8px;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 7px;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .stage-pill.active { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .stage-cnt {
+    font-size: 11px; padding: 1px 7px; border-radius: 999px;
+    background: var(--surface-2); color: var(--ink-2);
+  }
+  .stage-pill.active .stage-cnt { background: rgba(0, 0, 0, 0.16); color: var(--brand-ink); }
+  .live-note { font-size: 12px; color: var(--ink-3); font-weight: 600; }
+
+  .board { padding: var(--sp-4); flex: 1; }
+  #kds-status-banner { margin-bottom: var(--sp-3); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .sla-bar { height: 6px; width: 100%; background: var(--brand); flex-shrink: 0; }
+  .card.warn .sla-bar { background: var(--warn); }
+  .card.late .sla-bar { background: var(--danger); }
+
+  .card-head {
+    padding: 11px 14px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card-head .card-title { margin-bottom: 0; display: inline; }
+  .st-badge {
+    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+    background: var(--brand-soft); color: var(--brand-soft-ink);
+  }
+  .timer {
+    font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+    background: var(--brand-soft); color: var(--brand-soft-ink);
+  }
+  .card.warn .timer { background: var(--warn-soft); color: var(--warn-soft-ink); }
+  .card.late .timer { background: var(--danger-soft); color: var(--danger-soft-ink); }
+
+  .card-body { padding: 10px 14px; flex: 1; }
+  .item { display: flex; align-items: flex-start; gap: 9px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+  .item:last-child { border-bottom: none; }
+  .qty-badge {
+    min-width: 28px; text-align: center; padding: 2px 6px; border-radius: 6px;
+    background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 800;
+  }
+  .item-name { font-size: 14px; font-weight: 700; line-height: 1.35; }
+  .note { font-size: 12px; color: var(--warn); font-weight: 600; display: block; margin-top: 2px; }
+
+  .card-foot { padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface-2); }
+  .done-btn {
+    width: 100%; min-height: 48px; border: none; border-radius: 8px; padding: 10px 14px;
+    background: var(--brand); color: var(--brand-ink); font-size: 15px; font-weight: 800;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background-color 120ms ease;
+  }
+  .done-btn:hover { background: var(--brand-hover); }
+  .kbd-hint {
+    font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 5px;
+    background: rgba(0, 0, 0, 0.16); color: var(--brand-ink);
+  }
+  .empty { grid-column: 1 / -1; padding: 56px 20px; font-size: 15px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 420 420" fill="none" aria-hidden="true"><g transform="translate(210 210) rotate(-45)" stroke-width="68" stroke-linecap="butt" stroke-linejoin="round"><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#2E67FF"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#00CDCC" transform="rotate(90)"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#2E67FF" transform="rotate(180)"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#00CDCC" transform="rotate(270)"/></g></svg>
+    <span>رَزْد</span>
+    <span class="crumb">/ شاشة التحضير (KDS)</span>
+  </div>
+  <div class="hdr-right">
+    <span id="kds-user-pill" class="pill hidden"><span class="dot"></span><span id="kds-user-name"></span></span>
+    <input id="kds-pin" class="hdr-input" type="password" inputmode="numeric" placeholder="PIN المطبخ" aria-label="PIN المطبخ">
+    <button id="kds-login-btn" class="hdr-btn primary" type="button" onclick="loginKds()">دخول</button>
+    <button class="hdr-btn" id="theme-btn" type="button" data-theme-toggle aria-pressed="false" onclick="RazdUI.toggleTheme(this)">ليلي</button>
+    <button class="hdr-btn" type="button" onclick="loadOrders()">تحديث</button>
+    <a class="hdr-btn" href="/">نقطة البيع</a>
+  </div>
+</header>
+
+<div class="o-control-panel">
+  <div class="stage-pills" role="group" aria-label="محطات التحضير">
+    <button class="stage-pill active" type="button" data-st="" onclick="setStation('', this)">الكل <span id="cnt-all" class="stage-cnt num">0</span></button>
+    <button class="stage-pill" type="button" data-st="KITCHEN" onclick="setStation('KITCHEN', this)">المطبخ <span id="cnt-kitchen" class="stage-cnt num">0</span></button>
+    <button class="stage-pill" type="button" data-st="BAR" onclick="setStation('BAR', this)">البار <span id="cnt-bar" class="stage-cnt num">0</span></button>
+  </div>
+  <span class="live-note">تحديث تلقائي كل 3 ثوانٍ · اختصارات: 1–9 للتحضير، R للتحديث</span>
+</div>
+
+<main class="board">
+  <div id="kds-status-banner" class="t-banner warn hidden" role="status" aria-live="polite"></div>
+  <div id="grid" class="grid"></div>
+</main>
+
+<script>
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST_AR = { KITCHEN: 'المطبخ', BAR: 'البار' };
+let kdsToken = '', activeStation = '';
+
+function hdrs() { return kdsToken ? { 'X-Session-Token': kdsToken } : {}; }
+function setStatusBanner(msg) {
+  const el = document.getElementById('kds-status-banner');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+function setStation(st, btn) {
+  activeStation = st;
+  document.querySelectorAll('.stage-pill').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  loadOrders();
+}
+async function loginKds() {
+  const pinEl = document.getElementById('kds-pin');
+  const pin = pinEl.value.trim();
+  if (!pin) return;
+  try {
+    const r = await fetch('/api/auth/login', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ pin }) });
+    if (!r.ok) return RazdUI.showToast('رمز PIN غير صحيح.', 'danger');
+    const d = await r.json();
+    kdsToken = d.session_token || '';
+    pinEl.value = '';
+    pinEl.classList.toggle('hidden', true);
+    document.getElementById('kds-login-btn').classList.toggle('hidden', true);
+    document.getElementById('kds-user-name').textContent = (d.user && d.user.name) || 'موظف التحضير';
+    document.getElementById('kds-user-pill').classList.toggle('hidden', false);
+    loadOrders();
+  } catch (_) {
+    RazdUI.showToast('تعذّر الاتصال بالخادم المحلي.', 'danger');
+  }
+}
+async function loadOrders() {
+  try {
+    const res = await fetch('/api/kds/orders', { headers: hdrs() });
+    if (!res.ok) {
+      setStatusBanner('تعذّر تحديث الطلبات من الخادم المحلي — جارٍ إعادة المحاولة تلقائياً.');
+      return;
+    }
+    const allRows = await res.json();
+    if (!Array.isArray(allRows)) return;
+    setStatusBanner('');
+    const kitchenCnt = allRows.filter(o => o.station === 'KITCHEN').length;
+    const barCnt = allRows.filter(o => o.station === 'BAR').length;
+    document.getElementById('cnt-all').textContent = allRows.length;
+    document.getElementById('cnt-kitchen').textContent = kitchenCnt;
+    document.getElementById('cnt-bar').textContent = barCnt;
+
+    const rows = activeStation ? allRows.filter(o => o.station === activeStation) : allRows;
+    const g = document.getElementById('grid');
+    if (!rows.length) { g.innerHTML = '<div class="t-empty empty">لا توجد طلبات قيد التحضير حالياً.</div>'; return; }
+    const now = Date.now();
+    g.innerHTML = rows.map((o, idx) => {
+      const mins = Math.max(0, Math.floor((now - Date.parse(o.created_at)) / 60000));
+      const cls = mins >= 12 ? 'late' : mins >= 6 ? 'warn' : '';
+      const items = (o.items || []).map(it => {
+        const q = (it.qty_milli / 1000).toFixed(it.qty_milli % 1000 ? 2 : 0);
+        return `<div class="item"><span class="qty-badge num">${q}×</span><div><span class="item-name">${esc(it.name_ar)}</span>${it.notes ? `<span class="note">${esc(it.notes)}</span>` : ''}</div></div>`;
+      }).join('');
+      const hint = idx < 9 ? ` <span class="kbd-hint num">[${idx + 1}]</span>` : '';
+      return `<article class="card ${cls}">
+        <div class="sla-bar" aria-hidden="true"></div>
+        <div class="card-head">
+          <div><span class="card-title num">#${esc(o.icv)}</span> <span class="st-badge">${esc(ST_AR[o.station] || o.station)}</span></div>
+          <span class="timer num">${mins} د</span>
+        </div>
+        <div class="card-body">${items}</div>
+        <div class="card-foot"><button class="done-btn" type="button" data-id="${esc(o.id)}" onclick="markReady(this.dataset.id)">تم التحضير${hint}</button></div>
+      </article>`;
+    }).join('');
+  } catch (_) {
+    setStatusBanner('انقطع الاتصال بالخادم المحلي — جارٍ إعادة المحاولة تلقائياً.');
+  }
+}
+async function markReady(id) {
+  try {
+    const res = await fetch('/api/kds/' + encodeURIComponent(id) + '/ready', { method: 'POST', headers: hdrs() });
+    if (res.ok) loadOrders();
+    else RazdUI.showToast('يلزم تسجيل الدخول برمز PIN لإتمام الطلب.', 'danger');
+  } catch (_) {
+    RazdUI.showToast('تعذّر الاتصال بالخادم المحلي.', 'danger');
+  }
+}
+document.addEventListener('keydown', (ev) => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const active = document.activeElement;
+  if (active && (active.id === 'kds-pin' || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+  if (ev.key >= '1' && ev.key <= '9') {
+    const btn = document.querySelectorAll('#grid .done-btn')[Number(ev.key) - 1];
+    if (btn && btn.dataset.id) {
+      ev.preventDefault();
+      markReady(btn.dataset.id);
+    }
+  } else if (ev.key === 'r' || ev.key === 'R') {
+    ev.preventDefault();
+    loadOrders();
+  }
+});
+loadOrders(); setInterval(loadOrders, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2E67FF">
+<title>رَزْد — شاشة عرض العميل</title>
+<link rel="icon" type="image/svg+xml" href="/razd-mark.svg">
+<link rel="stylesheet" href="/razd-design.css">
+<script src="/razd-theme.js"></script>
+<style>
+  body { display: flex; flex-direction: column; }
+
+  main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--sp-6);
+  }
+
+  .display-grid {
+    width: 100%;
+    max-width: 980px;
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: var(--sp-5);
+  }
+
+  .disp-sheet {
+    padding: 32px 28px;
+    border-radius: var(--radius-lg);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--sp-3);
+    transition: border-color 120ms ease;
+  }
+
+  .display-grid.is-active .disp-primary {
+    border-color: var(--brand);
+    border-inline-start: 4px solid var(--brand);
+  }
+
+  .disp-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .disp-status.active {
+    background: var(--brand-soft);
+    color: var(--brand-soft-ink);
+  }
+
+  .disp-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ink-3);
+    flex-shrink: 0;
+  }
+
+  .disp-status.active .disp-status-dot {
+    background: var(--brand);
+  }
+
+  .store-name {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .total-block {
+    margin-block: var(--sp-2);
+  }
+
+  .total-lbl {
+    font-size: 13px;
+    color: var(--ink-2);
+    font-weight: 700;
+  }
+
+  .total {
+    font-size: clamp(48px, 6vw, 76px);
+    font-weight: 900;
+    color: var(--ink-3);
+    letter-spacing: -0.02em;
+    line-height: 1.08;
+    margin-top: var(--sp-1);
+  }
+
+  .display-grid.is-active .total {
+    color: var(--brand);
+  }
+
+  .meta-line {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink-2);
+    padding-top: var(--sp-4);
+    border-top: 1px solid var(--border);
+  }
+
+  .side-sheet {
+    background: var(--surface-2);
+    align-items: stretch;
+    gap: var(--sp-4);
+  }
+
+  .thanks-head {
+    text-align: center;
+  }
+
+  .thanks {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .thanks-sub {
+    font-size: 13px;
+    color: var(--ink-2);
+    margin-top: var(--sp-1);
+  }
+
+  .fiscal-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: var(--sp-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+
+  .fiscal-card.verified {
+    border-color: var(--brand);
+  }
+
+  .fiscal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
+
+  .fiscal-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .fiscal-icon {
+    color: var(--brand);
+    flex-shrink: 0;
+  }
+
+  .fiscal-state {
+    font-size: 13px;
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+
+  .fiscal-code {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: var(--sp-2) var(--sp-3);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    color: var(--ink-2);
+    direction: ltr;
+    text-align: left;
+    word-break: break-all;
+  }
+
+  @media (max-width: 780px) {
+    main { padding: var(--sp-4); }
+    .display-grid { grid-template-columns: 1fr; }
+    .disp-sheet { padding: var(--sp-5); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 420 420" fill="none" aria-hidden="true"><g transform="translate(210 210) rotate(-45)" stroke-width="68" stroke-linecap="butt" stroke-linejoin="round"><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#2E67FF"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#00CDCC" transform="rotate(90)"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#2E67FF" transform="rotate(180)"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#00CDCC" transform="rotate(270)"/></g></svg>
+    <span>رَزْد</span>
+    <span class="crumb">/ شاشة العميل</span>
+  </div>
+  <div class="hdr-right">
+    <span class="pill" id="conn-pill" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="conn-txt">عرض لحظي</span></span>
+    <button type="button" class="hdr-btn" data-theme-toggle onclick="RazdUI.toggleTheme(this)" aria-label="تبديل المظهر">ليلي</button>
+    <a class="hdr-btn" href="/">نقطة البيع</a>
+  </div>
+</header>
+
+<main>
+  <div class="display-grid" id="disp-grid">
+    <section class="sheet disp-sheet disp-primary" aria-live="polite">
+      <span class="disp-status" id="disp-status"><span class="disp-status-dot" aria-hidden="true"></span><span id="disp-status-txt">جاهز للطلب التالي</span></span>
+      <div class="store-name" id="seller">رَزْد — مرحباً بك</div>
+      <div class="total-block">
+        <div class="total-lbl">الإجمالي المطلوب</div>
+        <div class="total num" id="total">0.00</div>
+      </div>
+      <div class="meta-line num" id="meta">بانتظار الفاتورة التالية…</div>
+    </section>
+
+    <aside class="sheet disp-sheet side-sheet">
+      <div class="thanks-head">
+        <div class="thanks">شكراً لتسوقك معنا</div>
+        <div class="thanks-sub">التحقق الضريبي الإلكتروني</div>
+      </div>
+      <div class="fiscal-card" id="qr">
+        <div class="fiscal-head">
+          <span class="fiscal-title">
+            <svg class="fiscal-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2"/></svg>
+            <span>ZATCA / ETA</span>
+          </span>
+          <span class="tag" id="qr-badge">بانتظار الإصدار</span>
+        </div>
+        <div class="fiscal-state" id="qr-state">سيظهر رمز التحقق الضريبي هنا فور إصدار الفاتورة</div>
+        <div class="fiscal-code hidden" id="qr-code"></div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<script>
+function setConn(online) {
+  const pill = document.getElementById('conn-pill');
+  const txt = document.getElementById('conn-txt');
+  pill.classList.toggle('offline', !online);
+  txt.textContent = online ? 'عرض لحظي' : 'انقطع الاتصال';
+}
+
+function renderFiscal(last) {
+  const card = document.getElementById('qr');
+  const badge = document.getElementById('qr-badge');
+  const state = document.getElementById('qr-state');
+  const code = document.getElementById('qr-code');
+  if (!last) {
+    card.classList.remove('verified');
+    badge.className = 'tag';
+    badge.textContent = 'بانتظار الإصدار';
+    state.textContent = 'سيظهر رمز التحقق الضريبي هنا فور إصدار الفاتورة';
+    code.textContent = '';
+    code.classList.add('hidden');
+    return;
+  }
+  card.classList.add('verified');
+  badge.className = 'tag ok';
+  badge.textContent = 'فاتورة معتمدة';
+  if (last.qr_code) {
+    state.textContent = 'رمز التحقق الضريبي المسجّل للفاتورة الحالية';
+    code.textContent = last.qr_code.length > 72 ? last.qr_code.slice(0, 72) + '…' : last.qr_code;
+    code.classList.remove('hidden');
+  } else {
+    state.textContent = 'تم إصدار الفاتورة الضريبية بنجاح';
+    code.textContent = '';
+    code.classList.add('hidden');
+  }
+}
+
+async function poll() {
+  try {
+    const res = await fetch('/api/display/latest');
+    if (!res.ok) {
+      setConn(false);
+      return;
+    }
+    setConn(true);
+    const d = await res.json();
+    if (d.seller_name) document.getElementById('seller').textContent = d.seller_name;
+    const grid = document.getElementById('disp-grid');
+    const statusEl = document.getElementById('disp-status');
+    const statusTxt = document.getElementById('disp-status-txt');
+    if (d.latest) {
+      const last = d.latest;
+      const cur = d.currency || '';
+      grid.classList.add('is-active');
+      statusEl.classList.add('active');
+      statusTxt.textContent = 'تم إصدار الفاتورة';
+      document.getElementById('total').textContent = ((last.total_minor || 0) / 100).toFixed(2) + (cur ? ' ' + cur : '');
+      document.getElementById('meta').textContent = `فاتورة #${last.icv} · شاملة الضريبة ${((last.vat_minor || 0) / 100).toFixed(2)}${cur ? ' ' + cur : ''}`;
+      renderFiscal(last);
+    } else {
+      grid.classList.remove('is-active');
+      statusEl.classList.remove('active');
+      statusTxt.textContent = 'جاهز للطلب التالي';
+      renderFiscal(null);
+    }
+  } catch (_) {
+    setConn(false);
+  }
+}
+poll();
+setInterval(poll, 2500);
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+.git/
+.github/
+.env
+.env.*
+tests/
+*.db
+*.db-wal
+*.db-shm
+data/
+__pycache__/
+*.pyc
+backups/
+.pytest_cache/
+*.md
+start.bat

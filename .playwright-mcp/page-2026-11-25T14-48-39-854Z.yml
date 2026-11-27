@@ -1,0 +1,131 @@
+- generic [ref=f10e1]:
+  - banner [ref=f10e3]:
+    - generic [ref=f10e4]:
+      - generic [ref=f10e18]: تِرس
+      - generic [ref=f10e19]: السعودية · كافيه
+    - navigation [ref=f10e21]:
+      - button "البيع" [ref=f10e22] [cursor=pointer]
+      - button "الفواتير" [ref=f10e23] [cursor=pointer]
+      - button "المخزون" [ref=f10e24] [cursor=pointer]
+      - button "العملاء" [ref=f10e25] [cursor=pointer]
+      - button "التقارير" [ref=f10e26] [cursor=pointer]
+      - button "الإعدادات" [active] [ref=f10e27] [cursor=pointer]
+    - generic [ref=f10e28]:
+      - link "شاشة العميل" [ref=f10e29] [cursor=pointer]:
+        - /url: /customer-display
+      - link "شاشة المطبخ" [ref=f10e30] [cursor=pointer]:
+        - /url: /kds
+      - generic [ref=f10e31]: "ضرائب معلّقة: 0"
+      - button "Tester" [ref=f10e32] [cursor=pointer]
+      - button "قفل" [ref=f10e33] [cursor=pointer]
+      - button "إقفال الوردية" [ref=f10e34] [cursor=pointer]
+  - generic [ref=f10e11118]:
+    - generic [ref=f10e11119]:
+      - generic [ref=f10e11120]:
+        - generic [ref=f10e11121]:
+          - generic [ref=f10e11122]: الربط الضريبي
+          - button "تعديل الفرع" [ref=f10e11123] [cursor=pointer]
+        - generic [ref=f10e11124]:
+          - button "توليد CSR" [ref=f10e11125] [cursor=pointer]
+          - button "رفع الطابور" [ref=f10e11126] [cursor=pointer]
+      - generic [ref=f10e11127]:
+        - generic [ref=f10e11128]: الموظفون
+        - generic [ref=f10e11129]:
+          - textbox "الاسم" [ref=f10e11130]
+          - combobox [ref=f10e11131]:
+            - option "كاشير" [selected]
+            - option "مشرف"
+            - option "مالك"
+          - textbox "PIN" [ref=f10e11132]
+          - button "إضافة" [ref=f10e11133] [cursor=pointer]
+        - generic [ref=f10e11134]:
+          - generic [ref=f10e11135]: Tester · كاشير
+          - generic [ref=f10e11136]: أحمد (المدير) · مالك
+    - generic [ref=f10e11137]:
+      - generic [ref=f10e11138]:
+        - generic [ref=f10e11139]: الترخيص
+        - generic [ref=f10e11140]:
+          - textbox "رمز Ed25519" [ref=f10e11141]
+          - button "تفعيل" [ref=f10e11142] [cursor=pointer]
+      - generic [ref=f10e11143]:
+        - generic [ref=f10e11144]: النسخ الاحتياطي والمزامنة والطابعة
+        - generic [ref=f10e11145]:
+          - button "تحميل نسخة (.db)" [ref=f10e11146] [cursor=pointer]
+          - button "مزامنة سحابية الآن" [ref=f10e11147] [cursor=pointer]
+          - button "إعادة محاولة الطابعة" [ref=f10e11148] [cursor=pointer]
+    - generic [ref=f10e11149]:
+      - generic [ref=f10e11150]:
+        - generic [ref=f10e11151]: كوبونات الخصم
+        - generic [ref=f10e11152]:
+          - 'textbox "الكود (مثال: VIP10)" [ref=f10e11153]'
+          - combobox [ref=f10e11154]:
+            - option "نسبة %" [selected]
+            - option "مبلغ ثابت"
+          - spinbutton "القيمة" [ref=f10e11155]
+          - button "حفظ" [ref=f10e11156] [cursor=pointer]
+        - generic [ref=f10e11157]:
+          - generic [ref=f10e11158]: STR037 (1%)
+          - generic [ref=f10e11159]: STR038 (2.50)
+          - generic [ref=f10e11160]: STR039 (1%)
+          - generic [ref=f10e11161]: STR040 (1.00)
+          - generic [ref=f10e11162]: STR041 (2%)
+          - generic [ref=f10e11163]: STR042 (1.00)
+          - generic [ref=f10e11164]: STR043 (1%)
+          - generic [ref=f10e11165]: STR044 (2.50)
+          - generic [ref=f10e11166]: STR045 (2%)
+          - generic [ref=f10e11167]: STR046 (1.00)
+          - generic [ref=f10e11168]: STR047 (10%)
+          - generic [ref=f10e11169]: STR048 (5.00)
+          - generic [ref=f10e11170]: STR049 (10%)
+          - generic [ref=f10e11171]: STR050 (2.50)
+          - generic [ref=f10e11172]: STR051 (5%)
+          - generic [ref=f10e11173]: STR052 (5.00)
+          - generic [ref=f10e11174]: STR053 (2%)
+          - generic [ref=f10e11175]: STR054 (1.00)
+          - generic [ref=f10e11176]: STR055 (10%)
+          - generic [ref=f10e11177]: STR056 (2.50)
+          - generic [ref=f10e11178]: STR057 (5%)
+          - generic [ref=f10e11179]: STR058 (1.00)
+          - generic [ref=f10e11180]: STR059 (10%)
+          - generic [ref=f10e11181]: STR000 (2.50)
+          - generic [ref=f10e11182]: STR001 (5%)
+          - generic [ref=f10e11183]: STR002 (1.00)
+          - generic [ref=f10e11184]: STR003 (2%)
+          - generic [ref=f10e11185]: STR004 (2.50)
+          - generic [ref=f10e11186]: STR005 (2%)
+          - generic [ref=f10e11187]: STR006 (2.50)
+          - generic [ref=f10e11188]: STR007 (1%)
+          - generic [ref=f10e11189]: STR008 (2.50)
+          - generic [ref=f10e11190]: STR009 (5%)
+          - generic [ref=f10e11191]: STR010 (1.00)
+          - generic [ref=f10e11192]: STR011 (2%)
+          - generic [ref=f10e11193]: STR012 (5.00)
+          - generic [ref=f10e11194]: STR013 (1%)
+          - generic [ref=f10e11195]: STR014 (5.00)
+          - generic [ref=f10e11196]: STR015 (2%)
+          - generic [ref=f10e11197]: STR016 (1.00)
+          - generic [ref=f10e11198]: STR017 (1%)
+          - generic [ref=f10e11199]: STR018 (1.00)
+          - generic [ref=f10e11200]: STR019 (2%)
+          - generic [ref=f10e11201]: STR020 (2.50)
+          - generic [ref=f10e11202]: STR021 (1%)
+          - generic [ref=f10e11203]: STR022 (2.50)
+          - generic [ref=f10e11204]: STR023 (10%)
+          - generic [ref=f10e11205]: STR024 (2.50)
+          - generic [ref=f10e11206]: STR025 (2%)
+          - generic [ref=f10e11207]: STR026 (2.50)
+          - generic [ref=f10e11208]: STR027 (1%)
+          - generic [ref=f10e11209]: STR028 (2.50)
+          - generic [ref=f10e11210]: STR029 (2%)
+          - generic [ref=f10e11211]: STR030 (2.50)
+          - generic [ref=f10e11212]: STR031 (5%)
+          - generic [ref=f10e11213]: STR032 (1.00)
+          - generic [ref=f10e11214]: STR033 (10%)
+          - generic [ref=f10e11215]: STR034 (1.00)
+          - generic [ref=f10e11216]: STR035 (10%)
+          - generic [ref=f10e11217]: STR036 (5.00)
+          - generic [ref=f10e11218]: DUMMY10 (10%)
+      - generic [ref=f10e11219]:
+        - generic [ref=f10e11220]: شهادة ZATCA CSID (توقيع XAdES)
+        - textbox "-----BEGIN CERTIFICATE-----" [ref=f10e11221]
+        - button "تثبيت الشهادة" [ref=f10e11222] [cursor=pointer]

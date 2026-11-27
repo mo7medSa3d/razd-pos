@@ -1,0 +1,978 @@
+- generic [active] [ref=f16e1]:
+  - banner [ref=f16e2]:
+    - heading "شاشة المطبخ والبار (KDS) — تِرس" [level=1] [ref=f16e3]
+    - generic [ref=f16e4]:
+      - combobox [ref=f16e5]:
+        - option "كل المحطات" [selected]
+        - option "المطبخ"
+        - option "البار"
+      - textbox "PIN المطبخ" [ref=f16e6]
+      - button "دخول" [ref=f16e7]
+      - button "تحديث" [ref=f16e8]
+  - generic [ref=f16e9]:
+    - generic [ref=f16e10]:
+      - generic [ref=f16e11]:
+        - strong [ref=f16e12]: "#777 · KITCHEN"
+        - generic [ref=f16e13]: 8 د
+      - generic [ref=f16e14]: منتج ضغط 187 × 1
+      - button "تم التحضير" [ref=f16e15] [cursor=pointer]
+    - generic [ref=f16e16]:
+      - generic [ref=f16e17]:
+        - strong [ref=f16e18]: "#780 · KITCHEN"
+        - generic [ref=f16e19]: 8 د
+      - generic [ref=f16e20]: منتج ضغط 850 × 1
+      - button "تم التحضير" [ref=f16e21] [cursor=pointer]
+    - generic [ref=f16e22]:
+      - generic [ref=f16e23]:
+        - strong [ref=f16e24]: "#781 · KITCHEN"
+        - generic [ref=f16e25]: 8 د
+      - generic [ref=f16e26]: منتج ضغط 1342 × 1
+      - button "تم التحضير" [ref=f16e27] [cursor=pointer]
+    - generic [ref=f16e28]:
+      - generic [ref=f16e29]:
+        - strong [ref=f16e30]: "#782 · KITCHEN"
+        - generic [ref=f16e31]: 8 د
+      - generic [ref=f16e32]: منتج ضغط 613 × 1
+      - button "تم التحضير" [ref=f16e33] [cursor=pointer]
+    - generic [ref=f16e34]:
+      - generic [ref=f16e35]:
+        - strong [ref=f16e36]: "#783 · KITCHEN"
+        - generic [ref=f16e37]: 8 د
+      - generic [ref=f16e38]: منتج ضغط 100 × 1
+      - button "تم التحضير" [ref=f16e39] [cursor=pointer]
+    - generic [ref=f16e40]:
+      - generic [ref=f16e41]:
+        - strong [ref=f16e42]: "#784 · KITCHEN"
+        - generic [ref=f16e43]: 8 د
+      - generic [ref=f16e44]: منتج ضغط 151 × 1
+      - button "تم التحضير" [ref=f16e45] [cursor=pointer]
+    - generic [ref=f16e46]:
+      - generic [ref=f16e47]:
+        - strong [ref=f16e48]: "#789 · KITCHEN"
+        - generic [ref=f16e49]: 8 د
+      - generic [ref=f16e50]: منتج ضغط 496 × 1
+      - button "تم التحضير" [ref=f16e51] [cursor=pointer]
+    - generic [ref=f16e52]:
+      - generic [ref=f16e53]:
+        - strong [ref=f16e54]: "#795 · KITCHEN"
+        - generic [ref=f16e55]: 8 د
+      - generic [ref=f16e56]: منتج ضغط 961 × 1
+      - button "تم التحضير" [ref=f16e57] [cursor=pointer]
+    - generic [ref=f16e58]:
+      - generic [ref=f16e59]:
+        - strong [ref=f16e60]: "#797 · KITCHEN"
+        - generic [ref=f16e61]: 8 د
+      - generic [ref=f16e62]: منتج ضغط 1222 × 1
+      - button "تم التحضير" [ref=f16e63] [cursor=pointer]
+    - generic [ref=f16e64]:
+      - generic [ref=f16e65]:
+        - strong [ref=f16e66]: "#798 · KITCHEN"
+        - generic [ref=f16e67]: 8 د
+      - generic [ref=f16e68]: منتج ضغط 1264 × 1
+      - button "تم التحضير" [ref=f16e69] [cursor=pointer]
+    - generic [ref=f16e70]:
+      - generic [ref=f16e71]:
+        - strong [ref=f16e72]: "#800 · KITCHEN"
+        - generic [ref=f16e73]: 8 د
+      - generic [ref=f16e74]: منتج ضغط 901 × 1
+      - button "تم التحضير" [ref=f16e75] [cursor=pointer]
+    - generic [ref=f16e76]:
+      - generic [ref=f16e77]:
+        - strong [ref=f16e78]: "#805 · KITCHEN"
+        - generic [ref=f16e79]: 8 د
+      - generic [ref=f16e80]: منتج ضغط 583 × 1
+      - button "تم التحضير" [ref=f16e81] [cursor=pointer]
+    - generic [ref=f16e82]:
+      - generic [ref=f16e83]:
+        - strong [ref=f16e84]: "#807 · KITCHEN"
+        - generic [ref=f16e85]: 8 د
+      - generic [ref=f16e86]: منتج ضغط 772 × 1
+      - button "تم التحضير" [ref=f16e87] [cursor=pointer]
+    - generic [ref=f16e88]:
+      - generic [ref=f16e89]:
+        - strong [ref=f16e90]: "#809 · KITCHEN"
+        - generic [ref=f16e91]: 8 د
+      - generic [ref=f16e92]: منتج ضغط 358 × 1
+      - button "تم التحضير" [ref=f16e93] [cursor=pointer]
+    - generic [ref=f16e94]:
+      - generic [ref=f16e95]:
+        - strong [ref=f16e96]: "#812 · KITCHEN"
+        - generic [ref=f16e97]: 8 د
+      - generic [ref=f16e98]: منتج ضغط 1273 × 1
+      - button "تم التحضير" [ref=f16e99] [cursor=pointer]
+    - generic [ref=f16e100]:
+      - generic [ref=f16e101]:
+        - strong [ref=f16e102]: "#816 · KITCHEN"
+        - generic [ref=f16e103]: 8 د
+      - generic [ref=f16e104]: منتج ضغط 481 × 1
+      - button "تم التحضير" [ref=f16e105] [cursor=pointer]
+    - generic [ref=f16e106]:
+      - generic [ref=f16e107]:
+        - strong [ref=f16e108]: "#818 · KITCHEN"
+        - generic [ref=f16e109]: 8 د
+      - generic [ref=f16e110]: منتج ضغط 1162 × 1
+      - button "تم التحضير" [ref=f16e111] [cursor=pointer]
+    - generic [ref=f16e112]:
+      - generic [ref=f16e113]:
+        - strong [ref=f16e114]: "#819 · KITCHEN"
+        - generic [ref=f16e115]: 8 د
+      - generic [ref=f16e116]: منتج ضغط 979 × 1
+      - button "تم التحضير" [ref=f16e117] [cursor=pointer]
+    - generic [ref=f16e118]:
+      - generic [ref=f16e119]:
+        - strong [ref=f16e120]: "#822 · KITCHEN"
+        - generic [ref=f16e121]: 8 د
+      - generic [ref=f16e122]: منتج ضغط 580 × 1
+      - button "تم التحضير" [ref=f16e123] [cursor=pointer]
+    - generic [ref=f16e124]:
+      - generic [ref=f16e125]:
+        - strong [ref=f16e126]: "#826 · KITCHEN"
+        - generic [ref=f16e127]: 8 د
+      - generic [ref=f16e128]: منتج ضغط 82 × 1
+      - button "تم التحضير" [ref=f16e129] [cursor=pointer]
+    - generic [ref=f16e130]:
+      - generic [ref=f16e131]:
+        - strong [ref=f16e132]: "#831 · KITCHEN"
+        - generic [ref=f16e133]: 8 د
+      - generic [ref=f16e134]: منتج ضغط 1045 × 1
+      - button "تم التحضير" [ref=f16e135] [cursor=pointer]
+    - generic [ref=f16e136]:
+      - generic [ref=f16e137]:
+        - strong [ref=f16e138]: "#833 · KITCHEN"
+        - generic [ref=f16e139]: 8 د
+      - generic [ref=f16e140]: منتج ضغط 1258 × 1
+      - button "تم التحضير" [ref=f16e141] [cursor=pointer]
+    - generic [ref=f16e142]:
+      - generic [ref=f16e143]:
+        - strong [ref=f16e144]: "#836 · KITCHEN"
+        - generic [ref=f16e145]: 8 د
+      - generic [ref=f16e146]: منتج ضغط 376 × 1
+      - button "تم التحضير" [ref=f16e147] [cursor=pointer]
+    - generic [ref=f16e148]:
+      - generic [ref=f16e149]:
+        - strong [ref=f16e150]: "#838 · KITCHEN"
+        - generic [ref=f16e151]: 8 د
+      - generic [ref=f16e152]: منتج ضغط 355 × 1
+      - button "تم التحضير" [ref=f16e153] [cursor=pointer]
+    - generic [ref=f16e154]:
+      - generic [ref=f16e155]:
+        - strong [ref=f16e156]: "#839 · KITCHEN"
+        - generic [ref=f16e157]: 8 د
+      - generic [ref=f16e158]: منتج ضغط 208 × 1
+      - button "تم التحضير" [ref=f16e159] [cursor=pointer]
+    - generic [ref=f16e160]:
+      - generic [ref=f16e161]:
+        - strong [ref=f16e162]: "#841 · KITCHEN"
+        - generic [ref=f16e163]: 8 د
+      - generic [ref=f16e164]: منتج ضغط 193 × 1
+      - button "تم التحضير" [ref=f16e165] [cursor=pointer]
+    - generic [ref=f16e166]:
+      - generic [ref=f16e167]:
+        - strong [ref=f16e168]: "#844 · KITCHEN"
+        - generic [ref=f16e169]: 8 د
+      - generic [ref=f16e170]: منتج ضغط 583 × 1
+      - button "تم التحضير" [ref=f16e171] [cursor=pointer]
+    - generic [ref=f16e172]:
+      - generic [ref=f16e173]:
+        - strong [ref=f16e174]: "#847 · KITCHEN"
+        - generic [ref=f16e175]: 8 د
+      - generic [ref=f16e176]: منتج ضغط 994 × 1
+      - button "تم التحضير" [ref=f16e177] [cursor=pointer]
+    - generic [ref=f16e178]:
+      - generic [ref=f16e179]:
+        - strong [ref=f16e180]: "#848 · KITCHEN"
+        - generic [ref=f16e181]: 8 د
+      - generic [ref=f16e182]: منتج ضغط 721 × 1
+      - button "تم التحضير" [ref=f16e183] [cursor=pointer]
+    - generic [ref=f16e184]:
+      - generic [ref=f16e185]:
+        - strong [ref=f16e186]: "#849 · KITCHEN"
+        - generic [ref=f16e187]: 8 د
+      - generic [ref=f16e188]: منتج ضغط 481 × 1
+      - button "تم التحضير" [ref=f16e189] [cursor=pointer]
+    - generic [ref=f16e190]:
+      - generic [ref=f16e191]:
+        - strong [ref=f16e192]: "#853 · KITCHEN"
+        - generic [ref=f16e193]: 8 د
+      - generic [ref=f16e194]: منتج ضغط 1 × 1
+      - button "تم التحضير" [ref=f16e195] [cursor=pointer]
+    - generic [ref=f16e196]:
+      - generic [ref=f16e197]:
+        - strong [ref=f16e198]: "#856 · KITCHEN"
+        - generic [ref=f16e199]: 8 د
+      - generic [ref=f16e200]: منتج ضغط 697 × 1
+      - button "تم التحضير" [ref=f16e201] [cursor=pointer]
+    - generic [ref=f16e202]:
+      - generic [ref=f16e203]:
+        - strong [ref=f16e204]: "#859 · KITCHEN"
+        - generic [ref=f16e205]: 8 د
+      - generic [ref=f16e206]: منتج ضغط 667 × 1
+      - button "تم التحضير" [ref=f16e207] [cursor=pointer]
+    - generic [ref=f16e208]:
+      - generic [ref=f16e209]:
+        - strong [ref=f16e210]: "#873 · KITCHEN"
+        - generic [ref=f16e211]: 8 د
+      - generic [ref=f16e212]: منتج ضغط 868 × 1
+      - button "تم التحضير" [ref=f16e213] [cursor=pointer]
+    - generic [ref=f16e214]:
+      - generic [ref=f16e215]:
+        - strong [ref=f16e216]: "#877 · KITCHEN"
+        - generic [ref=f16e217]: 8 د
+      - generic [ref=f16e218]: منتج ضغط 226 × 1
+      - button "تم التحضير" [ref=f16e219] [cursor=pointer]
+    - generic [ref=f16e220]:
+      - generic [ref=f16e221]:
+        - strong [ref=f16e222]: "#879 · KITCHEN"
+        - generic [ref=f16e223]: 8 د
+      - generic [ref=f16e224]: منتج ضغط 1084 × 1
+      - button "تم التحضير" [ref=f16e225] [cursor=pointer]
+    - generic [ref=f16e226]:
+      - generic [ref=f16e227]:
+        - strong [ref=f16e228]: "#882 · KITCHEN"
+        - generic [ref=f16e229]: 8 د
+      - generic [ref=f16e230]: منتج ضغط 289 × 1
+      - button "تم التحضير" [ref=f16e231] [cursor=pointer]
+    - generic [ref=f16e232]:
+      - generic [ref=f16e233]:
+        - strong [ref=f16e234]: "#884 · BAR"
+        - generic [ref=f16e235]: 8 د
+      - generic [ref=f16e236]: منتج ضغط 1481 × 1
+      - button "تم التحضير" [ref=f16e237] [cursor=pointer]
+    - generic [ref=f16e238]:
+      - generic [ref=f16e239]:
+        - strong [ref=f16e240]: "#885 · BAR"
+        - generic [ref=f16e241]: 8 د
+      - generic [ref=f16e242]: منتج ضغط 788 × 1
+      - button "تم التحضير" [ref=f16e243] [cursor=pointer]
+    - generic [ref=f16e244]:
+      - generic [ref=f16e245]:
+        - strong [ref=f16e246]: "#887 · BAR"
+        - generic [ref=f16e247]: 8 د
+      - generic [ref=f16e248]: منتج ضغط 818 × 1
+      - button "تم التحضير" [ref=f16e249] [cursor=pointer]
+    - generic [ref=f16e250]:
+      - generic [ref=f16e251]:
+        - strong [ref=f16e252]: "#890 · BAR"
+        - generic [ref=f16e253]: 8 د
+      - generic [ref=f16e254]: منتج ضغط 710 × 1
+      - button "تم التحضير" [ref=f16e255] [cursor=pointer]
+    - generic [ref=f16e256]:
+      - generic [ref=f16e257]:
+        - strong [ref=f16e258]: "#891 · BAR"
+        - generic [ref=f16e259]: 8 د
+      - generic [ref=f16e260]: منتج ضغط 1421 × 1
+      - button "تم التحضير" [ref=f16e261] [cursor=pointer]
+    - generic [ref=f16e262]:
+      - generic [ref=f16e263]:
+        - strong [ref=f16e264]: "#894 · BAR"
+        - generic [ref=f16e265]: 8 د
+      - generic [ref=f16e266]: منتج ضغط 53 × 1
+      - button "تم التحضير" [ref=f16e267] [cursor=pointer]
+    - generic [ref=f16e268]:
+      - generic [ref=f16e269]:
+        - strong [ref=f16e270]: "#899 · BAR"
+        - generic [ref=f16e271]: 8 د
+      - generic [ref=f16e272]: منتج ضغط 101 × 1
+      - button "تم التحضير" [ref=f16e273] [cursor=pointer]
+    - generic [ref=f16e274]:
+      - generic [ref=f16e275]:
+        - strong [ref=f16e276]: "#902 · BAR"
+        - generic [ref=f16e277]: 8 د
+      - generic [ref=f16e278]: منتج ضغط 1124 × 1
+      - button "تم التحضير" [ref=f16e279] [cursor=pointer]
+    - generic [ref=f16e280]:
+      - generic [ref=f16e281]:
+        - strong [ref=f16e282]: "#905 · BAR"
+        - generic [ref=f16e283]: 8 د
+      - generic [ref=f16e284]: منتج ضغط 410 × 1
+      - button "تم التحضير" [ref=f16e285] [cursor=pointer]
+    - generic [ref=f16e286]:
+      - generic [ref=f16e287]:
+        - strong [ref=f16e288]: "#911 · BAR"
+        - generic [ref=f16e289]: 8 د
+      - generic [ref=f16e290]: منتج ضغط 68 × 1
+      - button "تم التحضير" [ref=f16e291] [cursor=pointer]
+    - generic [ref=f16e292]:
+      - generic [ref=f16e293]:
+        - strong [ref=f16e294]: "#913 · BAR"
+        - generic [ref=f16e295]: 8 د
+      - generic [ref=f16e296]: منتج ضغط 173 × 1
+      - button "تم التحضير" [ref=f16e297] [cursor=pointer]
+    - generic [ref=f16e298]:
+      - generic [ref=f16e299]:
+        - strong [ref=f16e300]: "#915 · BAR"
+        - generic [ref=f16e301]: 8 د
+      - generic [ref=f16e302]: منتج ضغط 224 × 1
+      - button "تم التحضير" [ref=f16e303] [cursor=pointer]
+    - generic [ref=f16e304]:
+      - generic [ref=f16e305]:
+        - strong [ref=f16e306]: "#916 · BAR"
+        - generic [ref=f16e307]: 8 د
+      - generic [ref=f16e308]: منتج ضغط 356 × 1
+      - button "تم التحضير" [ref=f16e309] [cursor=pointer]
+    - generic [ref=f16e310]:
+      - generic [ref=f16e311]:
+        - strong [ref=f16e312]: "#927 · BAR"
+        - generic [ref=f16e313]: 8 د
+      - generic [ref=f16e314]: منتج ضغط 890 × 1
+      - button "تم التحضير" [ref=f16e315] [cursor=pointer]
+    - generic [ref=f16e316]:
+      - generic [ref=f16e317]:
+        - strong [ref=f16e318]: "#928 · BAR"
+        - generic [ref=f16e319]: 8 د
+      - generic [ref=f16e320]: منتج ضغط 989 × 1
+      - button "تم التحضير" [ref=f16e321] [cursor=pointer]
+    - generic [ref=f16e322]:
+      - generic [ref=f16e323]:
+        - strong [ref=f16e324]: "#931 · BAR"
+        - generic [ref=f16e325]: 8 د
+      - generic [ref=f16e326]: منتج ضغط 1034 × 1
+      - button "تم التحضير" [ref=f16e327] [cursor=pointer]
+    - generic [ref=f16e328]:
+      - generic [ref=f16e329]:
+        - strong [ref=f16e330]: "#933 · BAR"
+        - generic [ref=f16e331]: 8 د
+      - generic [ref=f16e332]: منتج ضغط 1379 × 1
+      - button "تم التحضير" [ref=f16e333] [cursor=pointer]
+    - generic [ref=f16e334]:
+      - generic [ref=f16e335]:
+        - strong [ref=f16e336]: "#938 · BAR"
+        - generic [ref=f16e337]: 8 د
+      - generic [ref=f16e338]: منتج ضغط 23 × 1
+      - button "تم التحضير" [ref=f16e339] [cursor=pointer]
+    - generic [ref=f16e340]:
+      - generic [ref=f16e341]:
+        - strong [ref=f16e342]: "#941 · BAR"
+        - generic [ref=f16e343]: 8 د
+      - generic [ref=f16e344]: منتج ضغط 467 × 1
+      - button "تم التحضير" [ref=f16e345] [cursor=pointer]
+    - generic [ref=f16e346]:
+      - generic [ref=f16e347]:
+        - strong [ref=f16e348]: "#942 · BAR"
+        - generic [ref=f16e349]: 8 د
+      - generic [ref=f16e350]: منتج ضغط 926 × 1
+      - button "تم التحضير" [ref=f16e351] [cursor=pointer]
+    - generic [ref=f16e352]:
+      - generic [ref=f16e353]:
+        - strong [ref=f16e354]: "#944 · BAR"
+        - generic [ref=f16e355]: 8 د
+      - generic [ref=f16e356]: منتج ضغط 311 × 1
+      - button "تم التحضير" [ref=f16e357] [cursor=pointer]
+    - generic [ref=f16e358]:
+      - generic [ref=f16e359]:
+        - strong [ref=f16e360]: "#945 · BAR"
+        - generic [ref=f16e361]: 8 د
+      - generic [ref=f16e362]: منتج ضغط 272 × 1
+      - button "تم التحضير" [ref=f16e363] [cursor=pointer]
+    - generic [ref=f16e364]:
+      - generic [ref=f16e365]:
+        - strong [ref=f16e366]: "#947 · BAR"
+        - generic [ref=f16e367]: 8 د
+      - generic [ref=f16e368]: منتج ضغط 1262 × 1
+      - button "تم التحضير" [ref=f16e369] [cursor=pointer]
+    - generic [ref=f16e370]:
+      - generic [ref=f16e371]:
+        - strong [ref=f16e372]: "#954 · BAR"
+        - generic [ref=f16e373]: 8 د
+      - generic [ref=f16e374]: منتج ضغط 770 × 1
+      - button "تم التحضير" [ref=f16e375] [cursor=pointer]
+    - generic [ref=f16e376]:
+      - generic [ref=f16e377]:
+        - strong [ref=f16e378]: "#960 · BAR"
+        - generic [ref=f16e379]: 8 د
+      - generic [ref=f16e380]: منتج ضغط 812 × 1
+      - button "تم التحضير" [ref=f16e381] [cursor=pointer]
+    - generic [ref=f16e382]:
+      - generic [ref=f16e383]:
+        - strong [ref=f16e384]: "#961 · BAR"
+        - generic [ref=f16e385]: 8 د
+      - generic [ref=f16e386]: منتج ضغط 1499 × 1
+      - button "تم التحضير" [ref=f16e387] [cursor=pointer]
+    - generic [ref=f16e388]:
+      - generic [ref=f16e389]:
+        - strong [ref=f16e390]: "#965 · BAR"
+        - generic [ref=f16e391]: 8 د
+      - generic [ref=f16e392]: منتج ضغط 443 × 1
+      - button "تم التحضير" [ref=f16e393] [cursor=pointer]
+    - generic [ref=f16e394]:
+      - generic [ref=f16e395]:
+        - strong [ref=f16e396]: "#968 · BAR"
+        - generic [ref=f16e397]: 8 د
+      - generic [ref=f16e398]: منتج ضغط 140 × 1
+      - button "تم التحضير" [ref=f16e399] [cursor=pointer]
+    - generic [ref=f16e400]:
+      - generic [ref=f16e401]:
+        - strong [ref=f16e402]: "#969 · BAR"
+        - generic [ref=f16e403]: 8 د
+      - generic [ref=f16e404]: منتج ضغط 659 × 1
+      - button "تم التحضير" [ref=f16e405] [cursor=pointer]
+    - generic [ref=f16e406]:
+      - generic [ref=f16e407]:
+        - strong [ref=f16e408]: "#971 · BAR"
+        - generic [ref=f16e409]: 8 د
+      - generic [ref=f16e410]: منتج ضغط 416 × 1
+      - button "تم التحضير" [ref=f16e411] [cursor=pointer]
+    - generic [ref=f16e412]:
+      - generic [ref=f16e413]:
+        - strong [ref=f16e414]: "#972 · BAR"
+        - generic [ref=f16e415]: 8 د
+      - generic [ref=f16e416]: منتج ضغط 101 × 1
+      - button "تم التحضير" [ref=f16e417] [cursor=pointer]
+    - generic [ref=f16e418]:
+      - generic [ref=f16e419]:
+        - strong [ref=f16e420]: "#974 · BAR"
+        - generic [ref=f16e421]: 8 د
+      - generic [ref=f16e422]: منتج ضغط 23 × 1
+      - button "تم التحضير" [ref=f16e423] [cursor=pointer]
+    - generic [ref=f16e424]:
+      - generic [ref=f16e425]:
+        - strong [ref=f16e426]: "#976 · BAR"
+        - generic [ref=f16e427]: 8 د
+      - generic [ref=f16e428]: منتج ضغط 1172 × 1
+      - button "تم التحضير" [ref=f16e429] [cursor=pointer]
+    - generic [ref=f16e430]:
+      - generic [ref=f16e431]:
+        - strong [ref=f16e432]: "#978 · BAR"
+        - generic [ref=f16e433]: 8 د
+      - generic [ref=f16e434]: منتج ضغط 62 × 1
+      - button "تم التحضير" [ref=f16e435] [cursor=pointer]
+    - generic [ref=f16e436]:
+      - generic [ref=f16e437]:
+        - strong [ref=f16e438]: "#979 · BAR"
+        - generic [ref=f16e439]: 8 د
+      - generic [ref=f16e440]: منتج ضغط 200 × 1
+      - button "تم التحضير" [ref=f16e441] [cursor=pointer]
+    - generic [ref=f16e442]:
+      - generic [ref=f16e443]:
+        - strong [ref=f16e444]: "#980 · BAR"
+        - generic [ref=f16e445]: 8 د
+      - generic [ref=f16e446]: منتج ضغط 50 × 1
+      - button "تم التحضير" [ref=f16e447] [cursor=pointer]
+    - generic [ref=f16e448]:
+      - generic [ref=f16e449]:
+        - strong [ref=f16e450]: "#982 · BAR"
+        - generic [ref=f16e451]: 8 د
+      - generic [ref=f16e452]: منتج ضغط 8 × 1
+      - button "تم التحضير" [ref=f16e453] [cursor=pointer]
+    - generic [ref=f16e454]:
+      - generic [ref=f16e455]:
+        - strong [ref=f16e456]: "#991 · BAR"
+        - generic [ref=f16e457]: 8 د
+      - generic [ref=f16e458]: منتج ضغط 1484 × 1
+      - button "تم التحضير" [ref=f16e459] [cursor=pointer]
+    - generic [ref=f16e460]:
+      - generic [ref=f16e461]:
+        - strong [ref=f16e462]: "#992 · BAR"
+        - generic [ref=f16e463]: 8 د
+      - generic [ref=f16e464]: منتج ضغط 575 × 1
+      - button "تم التحضير" [ref=f16e465] [cursor=pointer]
+    - generic [ref=f16e466]:
+      - generic [ref=f16e467]:
+        - strong [ref=f16e468]: "#999 · BAR"
+        - generic [ref=f16e469]: 8 د
+      - generic [ref=f16e470]: منتج ضغط 527 × 1
+      - button "تم التحضير" [ref=f16e471] [cursor=pointer]
+    - generic [ref=f16e472]:
+      - generic [ref=f16e473]:
+        - strong [ref=f16e474]: "#1002 · BAR"
+        - generic [ref=f16e475]: 8 د
+      - generic [ref=f16e476]: منتج ضغط 995 × 1
+      - button "تم التحضير" [ref=f16e477] [cursor=pointer]
+    - generic [ref=f16e478]:
+      - generic [ref=f16e479]:
+        - strong [ref=f16e480]: "#1005 · BAR"
+        - generic [ref=f16e481]: 8 د
+      - generic [ref=f16e482]: منتج ضغط 989 × 1
+      - button "تم التحضير" [ref=f16e483] [cursor=pointer]
+    - generic [ref=f16e484]:
+      - generic [ref=f16e485]:
+        - strong [ref=f16e486]: "#886 · KITCHEN"
+        - generic [ref=f16e487]: 8 د
+      - generic [ref=f16e488]: منتج ضغط 349 × 1
+      - button "تم التحضير" [ref=f16e489] [cursor=pointer]
+    - generic [ref=f16e490]:
+      - generic [ref=f16e491]:
+        - strong [ref=f16e492]: "#895 · KITCHEN"
+        - generic [ref=f16e493]: 8 د
+      - generic [ref=f16e494]: منتج ضغط 403 × 1
+      - button "تم التحضير" [ref=f16e495] [cursor=pointer]
+    - generic [ref=f16e496]:
+      - generic [ref=f16e497]:
+        - strong [ref=f16e498]: "#896 · KITCHEN"
+        - generic [ref=f16e499]: 8 د
+      - generic [ref=f16e500]: منتج ضغط 1426 × 1
+      - button "تم التحضير" [ref=f16e501] [cursor=pointer]
+    - generic [ref=f16e502]:
+      - generic [ref=f16e503]:
+        - strong [ref=f16e504]: "#898 · KITCHEN"
+        - generic [ref=f16e505]: 8 د
+      - generic [ref=f16e506]: منتج ضغط 1033 × 1
+      - button "تم التحضير" [ref=f16e507] [cursor=pointer]
+    - generic [ref=f16e508]:
+      - generic [ref=f16e509]:
+        - strong [ref=f16e510]: "#900 · KITCHEN"
+        - generic [ref=f16e511]: 8 د
+      - generic [ref=f16e512]: منتج ضغط 397 × 1
+      - button "تم التحضير" [ref=f16e513] [cursor=pointer]
+    - generic [ref=f16e514]:
+      - generic [ref=f16e515]:
+        - strong [ref=f16e516]: "#904 · KITCHEN"
+        - generic [ref=f16e517]: 8 د
+      - generic [ref=f16e518]: منتج ضغط 787 × 1
+      - button "تم التحضير" [ref=f16e519] [cursor=pointer]
+    - generic [ref=f16e520]:
+      - generic [ref=f16e521]:
+        - strong [ref=f16e522]: "#907 · KITCHEN"
+        - generic [ref=f16e523]: 8 د
+      - generic [ref=f16e524]: منتج ضغط 1045 × 1
+      - button "تم التحضير" [ref=f16e525] [cursor=pointer]
+    - generic [ref=f16e526]:
+      - generic [ref=f16e527]:
+        - strong [ref=f16e528]: "#908 · KITCHEN"
+        - generic [ref=f16e529]: 8 د
+      - generic [ref=f16e530]: منتج ضغط 517 × 1
+      - button "تم التحضير" [ref=f16e531] [cursor=pointer]
+    - generic [ref=f16e532]:
+      - generic [ref=f16e533]:
+        - strong [ref=f16e534]: "#909 · KITCHEN"
+        - generic [ref=f16e535]: 8 د
+      - generic [ref=f16e536]: منتج ضغط 1360 × 1
+      - button "تم التحضير" [ref=f16e537] [cursor=pointer]
+    - generic [ref=f16e538]:
+      - generic [ref=f16e539]:
+        - strong [ref=f16e540]: "#918 · KITCHEN"
+        - generic [ref=f16e541]: 8 د
+      - generic [ref=f16e542]: منتج ضغط 1378 × 1
+      - button "تم التحضير" [ref=f16e543] [cursor=pointer]
+    - generic [ref=f16e544]:
+      - generic [ref=f16e545]:
+        - strong [ref=f16e546]: "#920 · KITCHEN"
+        - generic [ref=f16e547]: 8 د
+      - generic [ref=f16e548]: منتج ضغط 622 × 1
+      - button "تم التحضير" [ref=f16e549] [cursor=pointer]
+    - generic [ref=f16e550]:
+      - generic [ref=f16e551]:
+        - strong [ref=f16e552]: "#921 · KITCHEN"
+        - generic [ref=f16e553]: 8 د
+      - generic [ref=f16e554]: منتج ضغط 835 × 1
+      - button "تم التحضير" [ref=f16e555] [cursor=pointer]
+    - generic [ref=f16e556]:
+      - generic [ref=f16e557]:
+        - strong [ref=f16e558]: "#922 · KITCHEN"
+        - generic [ref=f16e559]: 8 د
+      - generic [ref=f16e560]: منتج ضغط 1378 × 1
+      - button "تم التحضير" [ref=f16e561] [cursor=pointer]
+    - generic [ref=f16e562]:
+      - generic [ref=f16e563]:
+        - strong [ref=f16e564]: "#925 · KITCHEN"
+        - generic [ref=f16e565]: 8 د
+      - generic [ref=f16e566]: منتج ضغط 349 × 1
+      - button "تم التحضير" [ref=f16e567] [cursor=pointer]
+    - generic [ref=f16e568]:
+      - generic [ref=f16e569]:
+        - strong [ref=f16e570]: "#932 · KITCHEN"
+        - generic [ref=f16e571]: 8 د
+      - generic [ref=f16e572]: منتج ضغط 343 × 1
+      - button "تم التحضير" [ref=f16e573] [cursor=pointer]
+    - generic [ref=f16e574]:
+      - generic [ref=f16e575]:
+        - strong [ref=f16e576]: "#935 · KITCHEN"
+        - generic [ref=f16e577]: 8 د
+      - generic [ref=f16e578]: منتج ضغط 1111 × 1
+      - button "تم التحضير" [ref=f16e579] [cursor=pointer]
+    - generic [ref=f16e580]:
+      - generic [ref=f16e581]:
+        - strong [ref=f16e582]: "#939 · KITCHEN"
+        - generic [ref=f16e583]: 8 د
+      - generic [ref=f16e584]: منتج ضغط 970 × 1
+      - button "تم التحضير" [ref=f16e585] [cursor=pointer]
+    - generic [ref=f16e586]:
+      - generic [ref=f16e587]:
+        - strong [ref=f16e588]: "#951 · KITCHEN"
+        - generic [ref=f16e589]: 8 د
+      - generic [ref=f16e590]: منتج ضغط 1324 × 1
+      - button "تم التحضير" [ref=f16e591] [cursor=pointer]
+    - generic [ref=f16e592]:
+      - generic [ref=f16e593]:
+        - strong [ref=f16e594]: "#952 · KITCHEN"
+        - generic [ref=f16e595]: 8 د
+      - generic [ref=f16e596]: منتج ضغط 1426 × 1
+      - button "تم التحضير" [ref=f16e597] [cursor=pointer]
+    - generic [ref=f16e598]:
+      - generic [ref=f16e599]:
+        - strong [ref=f16e600]: "#953 · KITCHEN"
+        - generic [ref=f16e601]: 8 د
+      - generic [ref=f16e602]: منتج ضغط 1009 × 1
+      - button "تم التحضير" [ref=f16e603] [cursor=pointer]
+    - generic [ref=f16e604]:
+      - generic [ref=f16e605]:
+        - strong [ref=f16e606]: "#955 · KITCHEN"
+        - generic [ref=f16e607]: 8 د
+      - generic [ref=f16e608]: منتج ضغط 424 × 1
+      - button "تم التحضير" [ref=f16e609] [cursor=pointer]
+    - generic [ref=f16e610]:
+      - generic [ref=f16e611]:
+        - strong [ref=f16e612]: "#957 · KITCHEN"
+        - generic [ref=f16e613]: 8 د
+      - generic [ref=f16e614]: منتج ضغط 814 × 1
+      - button "تم التحضير" [ref=f16e615] [cursor=pointer]
+    - generic [ref=f16e616]:
+      - generic [ref=f16e617]:
+        - strong [ref=f16e618]: "#958 · KITCHEN"
+        - generic [ref=f16e619]: 8 د
+      - generic [ref=f16e620]: منتج ضغط 1414 × 1
+      - button "تم التحضير" [ref=f16e621] [cursor=pointer]
+    - generic [ref=f16e622]:
+      - generic [ref=f16e623]:
+        - strong [ref=f16e624]: "#964 · KITCHEN"
+        - generic [ref=f16e625]: 8 د
+      - generic [ref=f16e626]: منتج ضغط 1180 × 1
+      - button "تم التحضير" [ref=f16e627] [cursor=pointer]
+    - generic [ref=f16e628]:
+      - generic [ref=f16e629]:
+        - strong [ref=f16e630]: "#966 · KITCHEN"
+        - generic [ref=f16e631]: 8 د
+      - generic [ref=f16e632]: منتج ضغط 1063 × 1
+      - button "تم التحضير" [ref=f16e633] [cursor=pointer]
+    - generic [ref=f16e634]:
+      - generic [ref=f16e635]:
+        - strong [ref=f16e636]: "#970 · KITCHEN"
+        - generic [ref=f16e637]: 8 د
+      - generic [ref=f16e638]: منتج ضغط 301 × 1
+      - button "تم التحضير" [ref=f16e639] [cursor=pointer]
+    - generic [ref=f16e640]:
+      - generic [ref=f16e641]:
+        - strong [ref=f16e642]: "#973 · KITCHEN"
+        - generic [ref=f16e643]: 8 د
+      - generic [ref=f16e644]: منتج ضغط 178 × 1
+      - button "تم التحضير" [ref=f16e645] [cursor=pointer]
+    - generic [ref=f16e646]:
+      - generic [ref=f16e647]:
+        - strong [ref=f16e648]: "#977 · KITCHEN"
+        - generic [ref=f16e649]: 8 د
+      - generic [ref=f16e650]: منتج ضغط 154 × 1
+      - button "تم التحضير" [ref=f16e651] [cursor=pointer]
+    - generic [ref=f16e652]:
+      - generic [ref=f16e653]:
+        - strong [ref=f16e654]: "#984 · KITCHEN"
+        - generic [ref=f16e655]: 8 د
+      - generic [ref=f16e656]: منتج ضغط 967 × 1
+      - button "تم التحضير" [ref=f16e657] [cursor=pointer]
+    - generic [ref=f16e658]:
+      - generic [ref=f16e659]:
+        - strong [ref=f16e660]: "#986 · KITCHEN"
+        - generic [ref=f16e661]: 8 د
+      - generic [ref=f16e662]: منتج ضغط 970 × 1
+      - button "تم التحضير" [ref=f16e663] [cursor=pointer]
+    - generic [ref=f16e664]:
+      - generic [ref=f16e665]:
+        - strong [ref=f16e666]: "#994 · KITCHEN"
+        - generic [ref=f16e667]: 8 د
+      - generic [ref=f16e668]: منتج ضغط 136 × 1
+      - button "تم التحضير" [ref=f16e669] [cursor=pointer]
+    - generic [ref=f16e670]:
+      - generic [ref=f16e671]:
+        - strong [ref=f16e672]: "#995 · KITCHEN"
+        - generic [ref=f16e673]: 8 د
+      - generic [ref=f16e674]: منتج ضغط 1192 × 1
+      - button "تم التحضير" [ref=f16e675] [cursor=pointer]
+    - generic [ref=f16e676]:
+      - generic [ref=f16e677]:
+        - strong [ref=f16e678]: "#996 · KITCHEN"
+        - generic [ref=f16e679]: 8 د
+      - generic [ref=f16e680]: منتج ضغط 1276 × 1
+      - button "تم التحضير" [ref=f16e681] [cursor=pointer]
+    - generic [ref=f16e682]:
+      - generic [ref=f16e683]:
+        - strong [ref=f16e684]: "#1001 · KITCHEN"
+        - generic [ref=f16e685]: 8 د
+      - generic [ref=f16e686]: منتج ضغط 439 × 1
+      - button "تم التحضير" [ref=f16e687] [cursor=pointer]
+    - generic [ref=f16e688]:
+      - generic [ref=f16e689]:
+        - strong [ref=f16e690]: "#1004 · KITCHEN"
+        - generic [ref=f16e691]: 8 د
+      - generic [ref=f16e692]: منتج ضغط 1498 × 1
+      - button "تم التحضير" [ref=f16e693] [cursor=pointer]
+    - generic [ref=f16e694]:
+      - generic [ref=f16e695]:
+        - strong [ref=f16e696]: "#1006 · KITCHEN"
+        - generic [ref=f16e697]: 8 د
+      - generic [ref=f16e698]: منتج ضغط 88 × 1
+      - button "تم التحضير" [ref=f16e699] [cursor=pointer]
+    - generic [ref=f16e700]:
+      - generic [ref=f16e701]:
+        - strong [ref=f16e702]: "#1008 · KITCHEN"
+        - generic [ref=f16e703]: 8 د
+      - generic [ref=f16e704]: منتج ضغط 934 × 1
+      - button "تم التحضير" [ref=f16e705] [cursor=pointer]
+    - generic [ref=f16e706]:
+      - generic [ref=f16e707]:
+        - strong [ref=f16e708]: "#1009 · KITCHEN"
+        - generic [ref=f16e709]: 8 د
+      - generic [ref=f16e710]: منتج ضغط 463 × 1
+      - button "تم التحضير" [ref=f16e711] [cursor=pointer]
+    - generic [ref=f16e712]:
+      - generic [ref=f16e713]:
+        - strong [ref=f16e714]: "#1011 · BAR"
+        - generic [ref=f16e715]: 8 د
+      - generic [ref=f16e716]: منتج ضغط 1364 × 1
+      - button "تم التحضير" [ref=f16e717] [cursor=pointer]
+    - generic [ref=f16e718]:
+      - generic [ref=f16e719]:
+        - strong [ref=f16e720]: "#1012 · BAR"
+        - generic [ref=f16e721]: 8 د
+      - generic [ref=f16e722]: منتج ضغط 950 × 1
+      - button "تم التحضير" [ref=f16e723] [cursor=pointer]
+    - generic [ref=f16e724]:
+      - generic [ref=f16e725]:
+        - strong [ref=f16e726]: "#1016 · BAR"
+        - generic [ref=f16e727]: 8 د
+      - generic [ref=f16e728]: منتج ضغط 461 × 1
+      - button "تم التحضير" [ref=f16e729] [cursor=pointer]
+    - generic [ref=f16e730]:
+      - generic [ref=f16e731]:
+        - strong [ref=f16e732]: "#1017 · BAR"
+        - generic [ref=f16e733]: 8 د
+      - generic [ref=f16e734]: منتج ضغط 1082 × 1
+      - button "تم التحضير" [ref=f16e735] [cursor=pointer]
+    - generic [ref=f16e736]:
+      - generic [ref=f16e737]:
+        - strong [ref=f16e738]: "#1021 · BAR"
+        - generic [ref=f16e739]: 8 د
+      - generic [ref=f16e740]: منتج ضغط 38 × 1
+      - button "تم التحضير" [ref=f16e741] [cursor=pointer]
+    - generic [ref=f16e742]:
+      - generic [ref=f16e743]:
+        - strong [ref=f16e744]: "#1022 · BAR"
+        - generic [ref=f16e745]: 8 د
+      - generic [ref=f16e746]: منتج ضغط 1256 × 1
+      - button "تم التحضير" [ref=f16e747] [cursor=pointer]
+    - generic [ref=f16e748]:
+      - generic [ref=f16e749]:
+        - strong [ref=f16e750]: "#1025 · BAR"
+        - generic [ref=f16e751]: 8 د
+      - generic [ref=f16e752]: منتج ضغط 1121 × 1
+      - button "تم التحضير" [ref=f16e753] [cursor=pointer]
+    - generic [ref=f16e754]:
+      - generic [ref=f16e755]:
+        - strong [ref=f16e756]: "#1030 · BAR"
+        - generic [ref=f16e757]: 8 د
+      - generic [ref=f16e758]: منتج ضغط 818 × 1
+      - button "تم التحضير" [ref=f16e759] [cursor=pointer]
+    - generic [ref=f16e760]:
+      - generic [ref=f16e761]:
+        - strong [ref=f16e762]: "#1033 · BAR"
+        - generic [ref=f16e763]: 8 د
+      - generic [ref=f16e764]: منتج ضغط 782 × 1
+      - button "تم التحضير" [ref=f16e765] [cursor=pointer]
+    - generic [ref=f16e766]:
+      - generic [ref=f16e767]:
+        - strong [ref=f16e768]: "#1036 · BAR"
+        - generic [ref=f16e769]: 8 د
+      - generic [ref=f16e770]: منتج ضغط 1469 × 1
+      - button "تم التحضير" [ref=f16e771] [cursor=pointer]
+    - generic [ref=f16e772]:
+      - generic [ref=f16e773]:
+        - strong [ref=f16e774]: "#1045 · BAR"
+        - generic [ref=f16e775]: 8 د
+      - generic [ref=f16e776]: منتج ضغط 1160 × 1
+      - button "تم التحضير" [ref=f16e777] [cursor=pointer]
+    - generic [ref=f16e778]:
+      - generic [ref=f16e779]:
+        - strong [ref=f16e780]: "#1052 · BAR"
+        - generic [ref=f16e781]: 8 د
+      - generic [ref=f16e782]: منتج ضغط 1145 × 1
+      - button "تم التحضير" [ref=f16e783] [cursor=pointer]
+    - generic [ref=f16e784]:
+      - generic [ref=f16e785]:
+        - strong [ref=f16e786]: "#1061 · BAR"
+        - generic [ref=f16e787]: 8 د
+      - generic [ref=f16e788]: منتج ضغط 1121 × 1
+      - button "تم التحضير" [ref=f16e789] [cursor=pointer]
+    - generic [ref=f16e790]:
+      - generic [ref=f16e791]:
+        - strong [ref=f16e792]: "#1062 · BAR"
+        - generic [ref=f16e793]: 8 د
+      - generic [ref=f16e794]: منتج ضغط 413 × 1
+      - button "تم التحضير" [ref=f16e795] [cursor=pointer]
+    - generic [ref=f16e796]:
+      - generic [ref=f16e797]:
+        - strong [ref=f16e798]: "#1064 · BAR"
+        - generic [ref=f16e799]: 8 د
+      - generic [ref=f16e800]: منتج ضغط 56 × 1
+      - button "تم التحضير" [ref=f16e801] [cursor=pointer]
+    - generic [ref=f16e802]:
+      - generic [ref=f16e803]:
+        - strong [ref=f16e804]: "#1065 · BAR"
+        - generic [ref=f16e805]: 8 د
+      - generic [ref=f16e806]: منتج ضغط 956 × 1
+      - button "تم التحضير" [ref=f16e807] [cursor=pointer]
+    - generic [ref=f16e808]:
+      - generic [ref=f16e809]:
+        - strong [ref=f16e810]: "#1067 · BAR"
+        - generic [ref=f16e811]: 8 د
+      - generic [ref=f16e812]: منتج ضغط 104 × 1
+      - button "تم التحضير" [ref=f16e813] [cursor=pointer]
+    - generic [ref=f16e814]:
+      - generic [ref=f16e815]:
+        - strong [ref=f16e816]: "#1068 · BAR"
+        - generic [ref=f16e817]: 8 د
+      - generic [ref=f16e818]: منتج ضغط 1334 × 1
+      - button "تم التحضير" [ref=f16e819] [cursor=pointer]
+    - generic [ref=f16e820]:
+      - generic [ref=f16e821]:
+        - strong [ref=f16e822]: "#1074 · BAR"
+        - generic [ref=f16e823]: 8 د
+      - generic [ref=f16e824]: منتج ضغط 872 × 1
+      - button "تم التحضير" [ref=f16e825] [cursor=pointer]
+    - generic [ref=f16e826]:
+      - generic [ref=f16e827]:
+        - strong [ref=f16e828]: "#1080 · BAR"
+        - generic [ref=f16e829]: 8 د
+      - generic [ref=f16e830]: منتج ضغط 659 × 1
+      - button "تم التحضير" [ref=f16e831] [cursor=pointer]
+    - generic [ref=f16e832]:
+      - generic [ref=f16e833]:
+        - strong [ref=f16e834]: "#1081 · BAR"
+        - generic [ref=f16e835]: 8 د
+      - generic [ref=f16e836]: منتج ضغط 362 × 1
+      - button "تم التحضير" [ref=f16e837] [cursor=pointer]
+    - generic [ref=f16e838]:
+      - generic [ref=f16e839]:
+        - strong [ref=f16e840]: "#1084 · BAR"
+        - generic [ref=f16e841]: 8 د
+      - generic [ref=f16e842]: منتج ضغط 74 × 1
+      - button "تم التحضير" [ref=f16e843] [cursor=pointer]
+    - generic [ref=f16e844]:
+      - generic [ref=f16e845]:
+        - strong [ref=f16e846]: "#1013 · KITCHEN"
+        - generic [ref=f16e847]: 8 د
+      - generic [ref=f16e848]: منتج ضغط 214 × 1
+      - button "تم التحضير" [ref=f16e849] [cursor=pointer]
+    - generic [ref=f16e850]:
+      - generic [ref=f16e851]:
+        - strong [ref=f16e852]: "#1014 · KITCHEN"
+        - generic [ref=f16e853]: 8 د
+      - generic [ref=f16e854]: منتج ضغط 1399 × 1
+      - button "تم التحضير" [ref=f16e855] [cursor=pointer]
+    - generic [ref=f16e856]:
+      - generic [ref=f16e857]:
+        - strong [ref=f16e858]: "#1027 · KITCHEN"
+        - generic [ref=f16e859]: 8 د
+      - generic [ref=f16e860]: منتج ضغط 1495 × 1
+      - button "تم التحضير" [ref=f16e861] [cursor=pointer]
+    - generic [ref=f16e862]:
+      - generic [ref=f16e863]:
+        - strong [ref=f16e864]: "#1028 · KITCHEN"
+        - generic [ref=f16e865]: 8 د
+      - generic [ref=f16e866]: منتج ضغط 856 × 1
+      - button "تم التحضير" [ref=f16e867] [cursor=pointer]
+    - generic [ref=f16e868]:
+      - generic [ref=f16e869]:
+        - strong [ref=f16e870]: "#1039 · KITCHEN"
+        - generic [ref=f16e871]: 8 د
+      - generic [ref=f16e872]: منتج ضغط 136 × 1
+      - button "تم التحضير" [ref=f16e873] [cursor=pointer]
+    - generic [ref=f16e874]:
+      - generic [ref=f16e875]:
+        - strong [ref=f16e876]: "#1041 · KITCHEN"
+        - generic [ref=f16e877]: 8 د
+      - generic [ref=f16e878]: منتج ضغط 139 × 1
+      - button "تم التحضير" [ref=f16e879] [cursor=pointer]
+    - generic [ref=f16e880]:
+      - generic [ref=f16e881]:
+        - strong [ref=f16e882]: "#1042 · KITCHEN"
+        - generic [ref=f16e883]: 8 د
+      - generic [ref=f16e884]: منتج ضغط 469 × 1
+      - button "تم التحضير" [ref=f16e885] [cursor=pointer]
+    - generic [ref=f16e886]:
+      - generic [ref=f16e887]:
+        - strong [ref=f16e888]: "#1046 · KITCHEN"
+        - generic [ref=f16e889]: 8 د
+      - generic [ref=f16e890]: منتج ضغط 367 × 1
+      - button "تم التحضير" [ref=f16e891] [cursor=pointer]
+    - generic [ref=f16e892]:
+      - generic [ref=f16e893]:
+        - strong [ref=f16e894]: "#1047 · KITCHEN"
+        - generic [ref=f16e895]: 8 د
+      - generic [ref=f16e896]: منتج ضغط 1288 × 1
+      - button "تم التحضير" [ref=f16e897] [cursor=pointer]
+    - generic [ref=f16e898]:
+      - generic [ref=f16e899]:
+        - strong [ref=f16e900]: "#1048 · KITCHEN"
+        - generic [ref=f16e901]: 8 د
+      - generic [ref=f16e902]: منتج ضغط 1240 × 1
+      - button "تم التحضير" [ref=f16e903] [cursor=pointer]
+    - generic [ref=f16e904]:
+      - generic [ref=f16e905]:
+        - strong [ref=f16e906]: "#1055 · KITCHEN"
+        - generic [ref=f16e907]: 8 د
+      - generic [ref=f16e908]: منتج ضغط 685 × 1
+      - button "تم التحضير" [ref=f16e909] [cursor=pointer]
+    - generic [ref=f16e910]:
+      - generic [ref=f16e911]:
+        - strong [ref=f16e912]: "#1059 · KITCHEN"
+        - generic [ref=f16e913]: 8 د
+      - generic [ref=f16e914]: منتج ضغط 1471 × 1
+      - button "تم التحضير" [ref=f16e915] [cursor=pointer]
+    - generic [ref=f16e916]:
+      - generic [ref=f16e917]:
+        - strong [ref=f16e918]: "#1060 · KITCHEN"
+        - generic [ref=f16e919]: 8 د
+      - generic [ref=f16e920]: منتج ضغط 670 × 1
+      - button "تم التحضير" [ref=f16e921] [cursor=pointer]
+    - generic [ref=f16e922]:
+      - generic [ref=f16e923]:
+        - strong [ref=f16e924]: "#1066 · KITCHEN"
+        - generic [ref=f16e925]: 8 د
+      - generic [ref=f16e926]: منتج ضغط 283 × 1
+      - button "تم التحضير" [ref=f16e927] [cursor=pointer]
+    - generic [ref=f16e928]:
+      - generic [ref=f16e929]:
+        - strong [ref=f16e930]: "#1070 · KITCHEN"
+        - generic [ref=f16e931]: 8 د
+      - generic [ref=f16e932]: منتج ضغط 1468 × 1
+      - button "تم التحضير" [ref=f16e933] [cursor=pointer]
+    - generic [ref=f16e934]:
+      - generic [ref=f16e935]:
+        - strong [ref=f16e936]: "#1071 · KITCHEN"
+        - generic [ref=f16e937]: 8 د
+      - generic [ref=f16e938]: منتج ضغط 37 × 1
+      - button "تم التحضير" [ref=f16e939] [cursor=pointer]
+    - generic [ref=f16e940]:
+      - generic [ref=f16e941]:
+        - strong [ref=f16e942]: "#1073 · KITCHEN"
+        - generic [ref=f16e943]: 8 د
+      - generic [ref=f16e944]: منتج ضغط 298 × 1
+      - button "تم التحضير" [ref=f16e945] [cursor=pointer]
+    - generic [ref=f16e946]:
+      - generic [ref=f16e947]:
+        - strong [ref=f16e948]: "#1075 · KITCHEN"
+        - generic [ref=f16e949]: 8 د
+      - generic [ref=f16e950]: منتج ضغط 775 × 1
+      - button "تم التحضير" [ref=f16e951] [cursor=pointer]
+    - generic [ref=f16e952]:
+      - generic [ref=f16e953]:
+        - strong [ref=f16e954]: "#1077 · KITCHEN"
+        - generic [ref=f16e955]: 8 د
+      - generic [ref=f16e956]: منتج ضغط 766 × 1
+      - button "تم التحضير" [ref=f16e957] [cursor=pointer]
+    - generic [ref=f16e958]:
+      - generic [ref=f16e959]:
+        - strong [ref=f16e960]: "#1078 · KITCHEN"
+        - generic [ref=f16e961]: 8 د
+      - generic [ref=f16e962]: منتج ضغط 1237 × 1
+      - button "تم التحضير" [ref=f16e963] [cursor=pointer]
+    - generic [ref=f16e964]:
+      - generic [ref=f16e965]:
+        - strong [ref=f16e966]: "#1082 · KITCHEN"
+        - generic [ref=f16e967]: 8 د
+      - generic [ref=f16e968]: منتج ضغط 277 × 1
+      - button "تم التحضير" [ref=f16e969] [cursor=pointer]
+    - generic [ref=f16e970]:
+      - generic [ref=f16e971]:
+        - strong [ref=f16e972]: "#1083 · KITCHEN"
+        - generic [ref=f16e973]: 8 د
+      - generic [ref=f16e974]: منتج ضغط 826 × 1
+      - button "تم التحضير" [ref=f16e975] [cursor=pointer]

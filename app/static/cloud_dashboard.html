@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2E67FF">
+<title>رَزْد — لوحة المالك السحابية</title>
+<link rel="icon" type="image/svg+xml" href="/razd-mark.svg">
+<link rel="stylesheet" href="/razd-design.css">
+<script src="/razd-theme.js"></script>
+<style>
+  body { display: flex; flex-direction: column; }
+
+  .cp-input {
+    width: 210px;
+    max-width: 100%;
+  }
+
+  .page {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 24px 32px 44px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+  }
+
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--sp-3);
+  }
+
+  .table-sheet {
+    padding: var(--sp-5);
+    overflow-x: auto;
+  }
+
+  .empty-cell {
+    text-align: center;
+    color: var(--ink-3);
+    padding: var(--sp-6) var(--sp-3);
+  }
+
+  .sk-kpi {
+    width: 78px;
+    height: 24px;
+    vertical-align: middle;
+  }
+
+  .sk-cell {
+    width: 72%;
+    height: 14px;
+  }
+
+  .sk-num {
+    width: 52px;
+    height: 14px;
+  }
+
+  @media (max-width: 780px) {
+    .kpis { grid-template-columns: 1fr 1fr; }
+    .cp-input { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 420 420" fill="none" aria-hidden="true"><g transform="translate(210 210) rotate(-45)" stroke-width="68" stroke-linecap="butt" stroke-linejoin="round"><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#2E67FF"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#00CDCC" transform="rotate(90)"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#2E67FF" transform="rotate(180)"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#00CDCC" transform="rotate(270)"/></g></svg>
+    <span>رَزْد</span>
+    <span class="crumb">/ لوحة المالك السحابية</span>
+  </div>
+  <div class="hdr-right">
+    <span class="pill" id="cloud-pill"><span class="dot" aria-hidden="true"></span><span id="cloud-pill-txt">مزامنة سحابية</span></span>
+    <button type="button" class="hdr-btn" data-theme-toggle onclick="RazdUI.toggleTheme(this)" aria-label="تبديل المظهر">ليلي</button>
+  </div>
+</header>
+
+<div class="o-control-panel">
+  <div class="cp-left">
+    <button type="button" class="btn" id="refresh-btn" onclick="loadSummary()">تحديث البيانات</button>
+    <span class="cp-title">ملخص المبيعات والضرائب متعددة الفروع</span>
+  </div>
+  <div class="cp-right">
+    <input class="cp-input" id="tid" value="default" placeholder="معرّف المنشأة" aria-label="معرّف المنشأة">
+    <input class="cp-input" id="tok" type="password" placeholder="رمز المزامنة (اختياري)" aria-label="رمز المزامنة">
+  </div>
+</div>
+
+<main class="page">
+  <div class="kpis">
+    <div class="kpi"><span class="lbl">الفواتير المتزامنة</span><strong id="k-cnt" class="val num">0</strong></div>
+    <div class="kpi"><span class="lbl">إجمالي المبيعات</span><strong id="k-rev" class="val num accent">0.00</strong></div>
+    <div class="kpi"><span class="lbl">إجمالي الضريبة</span><strong id="k-vat" class="val num warn">0.00</strong></div>
+    <div class="kpi"><span class="lbl">تنبيهات إقفال الورديات</span><strong id="k-alt" class="val num">0</strong></div>
+  </div>
+
+  <div id="sync-note" class="t-banner" role="status" aria-live="polite">أدخل معرّف المنشأة واضغط «تحديث البيانات» لعرض إجمالي الفروع المتزامنة.</div>
+
+  <section class="sheet table-sheet" aria-labelledby="branches-heading">
+    <h2 class="card-title" id="branches-heading">مقارنة أداء الفروع</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>الفرع / الجهاز</th>
+          <th>الفواتير</th>
+          <th>المبيعات</th>
+          <th>الضريبة</th>
+        </tr>
+      </thead>
+      <tbody id="branches-tbody">
+        <tr><td colspan="4" class="empty-cell">لا توجد فروع متزامنة بعد.</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function setBanner(msg, variant) {
+  const el = document.getElementById('sync-note');
+  el.className = variant ? 't-banner ' + variant : 't-banner';
+  el.textContent = msg;
+}
+
+function setCloudPill(online) {
+  const pill = document.getElementById('cloud-pill');
+  const txt = document.getElementById('cloud-pill-txt');
+  pill.classList.toggle('offline', !online);
+  txt.textContent = online ? 'مزامنة سحابية' : 'تعذّر الاتصال';
+}
+
+function showLoading() {
+  const btn = document.getElementById('refresh-btn');
+  btn.disabled = true;
+  ['k-cnt', 'k-rev', 'k-vat', 'k-alt'].forEach(id => {
+    document.getElementById(id).innerHTML = '<span class="t-skeleton sk-kpi" aria-hidden="true"></span>';
+  });
+  document.getElementById('branches-tbody').innerHTML =
+    '<tr><td><span class="t-skeleton sk-cell"></span></td><td><span class="t-skeleton sk-num"></span></td><td><span class="t-skeleton sk-num"></span></td><td><span class="t-skeleton sk-num"></span></td></tr>' +
+    '<tr><td><span class="t-skeleton sk-cell"></span></td><td><span class="t-skeleton sk-num"></span></td><td><span class="t-skeleton sk-num"></span></td><td><span class="t-skeleton sk-num"></span></td></tr>';
+  setBanner('جارٍ تحميل ملخص الفروع المتزامنة…', '');
+}
+
+function clearLoadingFallback() {
+  if (document.getElementById('k-cnt').querySelector('.t-skeleton')) {
+    document.getElementById('k-cnt').textContent = '0';
+    document.getElementById('k-rev').textContent = '0.00';
+    document.getElementById('k-vat').textContent = '0.00';
+    document.getElementById('k-alt').textContent = '0';
+  }
+  if (document.getElementById('branches-tbody').querySelector('.t-skeleton')) {
+    document.getElementById('branches-tbody').innerHTML = '<tr><td colspan="4" class="empty-cell">لا توجد بيانات متاحة حالياً.</td></tr>';
+  }
+}
+
+async function loadSummary() {
+  const tid = document.getElementById('tid').value.trim() || 'default';
+  const headers = { 'X-Tenant-Id': tid };
+  const tok = document.getElementById('tok').value.trim();
+  if (tok) headers['X-Sync-Token'] = tok;
+  const btn = document.getElementById('refresh-btn');
+  showLoading();
+  try {
+    const r = await fetch('/v1/sync/summary', { headers });
+    if (!r.ok) {
+      clearLoadingFallback();
+      setCloudPill(false);
+      setBanner('تعذّر تحميل البيانات (رمز الحالة: ' + r.status + '). تأكد من رمز المزامنة.', 'danger');
+      return;
+    }
+    const d = await r.json();
+    setCloudPill(true);
+    document.getElementById('k-cnt').textContent = d.synced_invoices_count || 0;
+    document.getElementById('k-rev').textContent = ((d.total_revenue_minor || 0) / 100).toFixed(2);
+    document.getElementById('k-vat').textContent = ((d.total_vat_minor || 0) / 100).toFixed(2);
+    document.getElementById('k-alt').textContent = d.whatsapp_alerts_count || 0;
+    setBanner(`تم التحديث للمنشأة «${tid}» بنجاح · آخر مزامنة: ${new Date().toLocaleTimeString('ar-EG')}`, 'ok');
+    const br = Array.isArray(d.branches) ? d.branches : [];
+    document.getElementById('branches-tbody').innerHTML = br.length
+      ? br.map(b => `<tr><td><strong>${esc(b.terminal_id)}</strong></td><td class="num">${Number(b.invoices_count) || 0}</td><td class="num">${((b.revenue_minor || 0) / 100).toFixed(2)}</td><td class="num">${((b.vat_minor || 0) / 100).toFixed(2)}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty-cell">لا توجد فروع متزامنة بعد.</td></tr>';
+  } catch (_) {
+    clearLoadingFallback();
+    setCloudPill(false);
+    setBanner('تعذّر الاتصال بخادم المزامنة السحابية. تحقق من الشبكة.', 'danger');
+  } finally {
+    btn.disabled = false;
+  }
+}
+loadSummary();
+</script>
+</body>
+</html>

@@ -1,0 +1,213 @@
+- generic [ref=f4e1]:
+  - banner [ref=f4e3]:
+    - generic [ref=f4e4]:
+      - generic [ref=f4e18]: تِرس
+      - generic [ref=f4e19]: السعودية · كافيه
+    - navigation [ref=f4e21]:
+      - button "البيع" [ref=f4e22] [cursor=pointer]
+      - button "الفواتير" [ref=f4e23] [cursor=pointer]
+      - button "المخزون" [ref=f4e24] [cursor=pointer]
+      - button "العملاء" [ref=f4e25] [cursor=pointer]
+      - button "التقارير" [active] [ref=f4e26] [cursor=pointer]
+      - button "الإعدادات" [ref=f4e27] [cursor=pointer]
+    - generic [ref=f4e28]:
+      - link "شاشة العميل" [ref=f4e29] [cursor=pointer]:
+        - /url: /customer-display
+      - link "شاشة المطبخ" [ref=f4e30] [cursor=pointer]:
+        - /url: /kds
+      - generic [ref=f4e31]: "ضرائب معلّقة: 0"
+      - button "Tester" [ref=f4e32] [cursor=pointer]
+      - button "قفل" [ref=f4e33] [cursor=pointer]
+      - button "إقفال الوردية" [ref=f4e34] [cursor=pointer]
+  - generic [ref=f4e10916]:
+    - generic [ref=f4e10917]:
+      - generic [ref=f4e10918]:
+        - generic [ref=f4e10919]:
+          - button "اليوم" [ref=f4e10920] [cursor=pointer]
+          - button "الشهر" [ref=f4e10921] [cursor=pointer]
+          - button "الكل" [ref=f4e10922] [cursor=pointer]
+        - textbox [ref=f4e10923]
+        - textbox [ref=f4e10924]
+      - button "تصدير Excel" [ref=f4e10925] [cursor=pointer]
+    - generic [ref=f4e10926]:
+      - generic [ref=f4e10927]:
+        - generic [ref=f4e10928]: صافي المبيعات
+        - generic [ref=f4e10929]: 144142.26 SAR
+      - generic [ref=f4e10930]:
+        - generic [ref=f4e10931]: مجمل الربح
+        - generic [ref=f4e10932]: 73902.23 SAR
+      - generic [ref=f4e10933]:
+        - generic [ref=f4e10934]: صافي الربح
+        - generic [ref=f4e10935]: 13823.78 SAR
+      - generic [ref=f4e10936]:
+        - generic [ref=f4e10937]: الضريبة المستحقة
+        - generic [ref=f4e10938]: 21621.61 SAR
+    - generic [ref=f4e10939]:
+      - generic [ref=f4e10940]:
+        - generic [ref=f4e10941]: مصروف تشغيلي
+        - combobox [ref=f4e10942]:
+          - option "إيجار" [selected]
+          - option "رواتب"
+          - option "مرافق"
+          - option "مستلزمات"
+          - option "أخرى"
+        - generic [ref=f4e10943]:
+          - textbox "الوصف" [ref=f4e10944]
+          - spinbutton "المبلغ" [ref=f4e10945]
+        - button "تسجيل" [ref=f4e10946] [cursor=pointer]
+      - generic [ref=f4e10947]:
+        - generic [ref=f4e10948]: تنبيهات المخزون والأكثر مبيعاً
+        - generic [ref=f4e10949]: "نواقص المخزون: منتج ضغط 1086 (0.0) · مستورد (0.0) · منتج ضغط 1030 (0.0) · منتج ضغط 796 (0.9) · منتج ضغط 637 (1.0) · منتج ضغط 1069 (1.0) · منتج ضغط 609 (1.0) · منتج ضغط 639 (1.0) · منتج ضغط 394 (1.0) · منتج ضغط 739 (1.9) · منتج ضغط 1279 (2.0) · منتج ضغط 1109 (2.0) · منتج ضغط 1147 (2.8) · منتج ضغط 308 (3.0) · منتج ضغط 608 (3.0) · منتج ضغط 348 (3.0) · منتج ضغط 696 (3.0) · منتج ضغط 373 (3.0) · منتج ضغط 1450 (3.0) · منتج ضغط 137 (3.0) · منتج ضغط 1321 (3.0) · منتج ضغط 433 (4.0) · منتج ضغط 1255 (4.0) · منتج ضغط 724 (4.0) · منتج ضغط 1217 (4.0) · منتج ضغط 874 (4.2) · منتج ضغط 1065 (4.3) · منتج ضغط 369 (4.5) · منتج ضغط 1138 (4.6) · منتج ضغط 726 (4.6) · منتج ضغط 566 (5.0) · منتج ضغط 295 (5.0) · منتج ضغط 883 (5.0) · منتج ضغط 413 (5.0) · منتج ضغط 947 (5.0)"
+        - generic [ref=f4e10950]: "الأكثر مبيعاً: منتج ضغط 1004 (5088.20) · منتج ضغط 1321 (1249.40) · منتج ضغط 1084 (1199.10) · منتج ضغط 1133 (1101.72)"
+    - generic [ref=f4e10951]:
+      - generic [ref=f4e10952]: حركات الخزنة داخل الوردية (إيداع / سحب)
+      - generic [ref=f4e10953]:
+        - combobox [ref=f4e10954]:
+          - option "سحب من الدرج (CASH_OUT)" [selected]
+          - option "إيداع فكة (CASH_IN)"
+        - spinbutton "المبلغ" [ref=f4e10955]
+        - 'textbox "السبب (مثال: مستلزمات / فكة)" [ref=f4e10956]'
+        - button "تسجيل" [ref=f4e10957] [cursor=pointer]
+    - generic [ref=f4e10958]:
+      - generic [ref=f4e10959]: أداء الكاشيرين وربحية المبيعات
+      - table [ref=f4e10960]:
+        - rowgroup [ref=f4e10961]:
+          - row [ref=f4e10962]:
+            - columnheader "الموظف" [ref=f4e10963]
+            - columnheader "الفواتير" [ref=f4e10964]
+            - columnheader "صافي المبيعات" [ref=f4e10965]
+            - columnheader "مجمل الربح" [ref=f4e10966]
+            - columnheader "المرتجعات" [ref=f4e10967]
+            - columnheader "فرق الخزنة" [ref=f4e10968]
+        - rowgroup [ref=f4e10969]:
+          - row [ref=f4e15910]:
+            - cell "Tester" [ref=f4e15911]
+            - cell "977" [ref=f4e15912]
+            - cell "183741.63" [ref=f4e15913]
+            - cell "94695.75" [ref=f4e15914]
+            - cell "207 (45539.34)" [ref=f4e15915]
+            - cell "17154.62" [ref=f4e15916]
+          - row [ref=f4e15917]:
+            - cell "أحمد (المدير)" [ref=f4e15918]
+            - cell "0" [ref=f4e15919]
+            - cell "0.00" [ref=f4e15920]
+            - cell "0.00" [ref=f4e15921]
+            - cell "0 (0.00)" [ref=f4e15922]
+            - cell "-7.60" [ref=f4e15923]
+    - generic [ref=f4e10984]:
+      - generic [ref=f4e10985]: سجل الورديات (Z-Reports)
+      - table [ref=f4e10986]:
+        - rowgroup [ref=f4e10987]:
+          - row [ref=f4e10988]:
+            - columnheader "الكاشير" [ref=f4e10989]
+            - columnheader "الحالة" [ref=f4e10990]
+            - columnheader "الافتتاحي" [ref=f4e10991]
+            - columnheader "المتوقع" [ref=f4e10992]
+            - columnheader "المعدود" [ref=f4e10993]
+            - columnheader "الفرق" [ref=f4e10994]
+            - columnheader "الفتح" [ref=f4e10995]
+        - rowgroup [ref=f4e10996]:
+          - row [ref=f4e15924]:
+            - cell "Tester" [ref=f4e15925]
+            - cell "مغلقة" [ref=f4e15926]
+            - cell "500.00" [ref=f4e15928]
+            - cell "500.00" [ref=f4e15929]
+            - cell "4033.74" [ref=f4e15930]
+            - cell "3533.74" [ref=f4e15931]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e15932]
+          - row [ref=f4e15933]:
+            - cell "Tester" [ref=f4e15934]
+            - cell "مغلقة" [ref=f4e15935]
+            - cell "500.00" [ref=f4e15937]
+            - cell "500.00" [ref=f4e15938]
+            - cell "4880.95" [ref=f4e15939]
+            - cell "4380.95" [ref=f4e15940]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e15941]
+          - row [ref=f4e15942]:
+            - cell "Tester" [ref=f4e15943]
+            - cell "مغلقة" [ref=f4e15944]
+            - cell "500.00" [ref=f4e15946]
+            - cell "500.00" [ref=f4e15947]
+            - cell "2691.08" [ref=f4e15948]
+            - cell "2191.08" [ref=f4e15949]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e15950]
+          - row [ref=f4e15951]:
+            - cell "Tester" [ref=f4e15952]
+            - cell "مغلقة" [ref=f4e15953]
+            - cell "500.00" [ref=f4e15955]
+            - cell "500.00" [ref=f4e15956]
+            - cell "2851.19" [ref=f4e15957]
+            - cell "2351.19" [ref=f4e15958]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e15959]
+          - row [ref=f4e15960]:
+            - cell "Tester" [ref=f4e15961]
+            - cell "مغلقة" [ref=f4e15962]
+            - cell "500.00" [ref=f4e15964]
+            - cell "500.00" [ref=f4e15965]
+            - cell "1116.99" [ref=f4e15966]
+            - cell "616.99" [ref=f4e15967]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e15968]
+          - row [ref=f4e15969]:
+            - cell "Tester" [ref=f4e15970]
+            - cell "مغلقة" [ref=f4e15971]
+            - cell "500.00" [ref=f4e15973]
+            - cell "500.00" [ref=f4e15974]
+            - cell "1914.12" [ref=f4e15975]
+            - cell "1414.12" [ref=f4e15976]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e15977]
+          - row [ref=f4e15978]:
+            - cell "Tester" [ref=f4e15979]
+            - cell "مغلقة" [ref=f4e15980]
+            - cell "500.00" [ref=f4e15982]
+            - cell "500.00" [ref=f4e15983]
+            - cell "3937.74" [ref=f4e15984]
+            - cell "3437.74" [ref=f4e15985]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e15986]
+          - row [ref=f4e15987]:
+            - cell "Tester" [ref=f4e15988]
+            - cell "مغلقة" [ref=f4e15989]
+            - cell "500.00" [ref=f4e15991]
+            - cell "500.00" [ref=f4e15992]
+            - cell "1775.05" [ref=f4e15993]
+            - cell "1275.05" [ref=f4e15994]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e15995]
+          - row [ref=f4e15996]:
+            - cell "Tester" [ref=f4e15997]
+            - cell "مغلقة" [ref=f4e15998]
+            - cell "500.00" [ref=f4e16000]
+            - cell "500.00" [ref=f4e16001]
+            - cell "4290.13" [ref=f4e16002]
+            - cell "3790.13" [ref=f4e16003]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e16004]
+          - row [ref=f4e16005]:
+            - cell "Tester" [ref=f4e16006]
+            - cell "مفتوحة" [ref=f4e16007]
+            - cell "500.00" [ref=f4e16009]
+            - cell "—" [ref=f4e16010]
+            - cell "—" [ref=f4e16011]
+            - cell "—" [ref=f4e16012]
+            - cell "2026-11-25T14:40:14Z" [ref=f4e16013]
+          - row [ref=f4e16014]:
+            - cell "Tester" [ref=f4e16015]
+            - cell "مغلقة" [ref=f4e16016]
+            - cell "500.00" [ref=f4e16018]
+            - cell "8275.35" [ref=f4e16019]
+            - cell "2438.98" [ref=f4e16020]
+            - cell "-5836.37" [ref=f4e16021]
+            - cell "2026-11-25T14:27:32Z" [ref=f4e16022]
+          - row [ref=f4e16023]:
+            - cell "أحمد (المدير)" [ref=f4e16024]
+            - cell "مغلقة" [ref=f4e16025]
+            - cell "0.00" [ref=f4e16027]
+            - cell "27.60" [ref=f4e16028]
+            - cell "500.00" [ref=f4e16029]
+            - cell "472.40" [ref=f4e16030]
+            - cell "2026-11-25T14:24:04Z" [ref=f4e16031]
+          - row [ref=f4e16032]:
+            - cell "أحمد (المدير)" [ref=f4e16033]
+            - cell "مغلقة" [ref=f4e16034]
+            - cell "500.00" [ref=f4e16036]
+            - cell "500.00" [ref=f4e16037]
+            - cell "20.00" [ref=f4e16038]
+            - cell "-480.00" [ref=f4e16039]
+            - cell "2026-11-25T14:20:10Z" [ref=f4e16040]
