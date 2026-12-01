@@ -6,6 +6,7 @@ import urllib.error
 import urllib.request
 import functools
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -18,11 +19,22 @@ from typing import Callable
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+from lxml import etree
 from cryptography.x509.oid import NameOID
 
 from core.reports import _date_clause, _shop_tz
 
 _XML_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_C14N_1_0_URI = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"
+
+
+def _canonicalize_xml(xml: str | bytes) -> bytes:
+    """Canonical XML 1.0 bytes, matching the CanonicalizationMethod URI we emit."""
+    raw = xml.encode("utf-8") if isinstance(xml, str) else xml
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, remove_blank_text=False)
+    root = etree.fromstring(raw, parser=parser)
+    return etree.tostring(root, method="c14n", exclusive=False, with_comments=False)
 
 
 def _xml_safe(value: str | None) -> str:
@@ -48,7 +60,7 @@ def _load_csid_meta_cached(csid_pem: str) -> tuple[str, str, bytes]:
     cert = x509.load_pem_x509_certificate(csid_pem.encode("utf-8"))
     cert_der = cert.public_bytes(serialization.Encoding.DER)
     cert_b64 = base64.b64encode(cert_der).decode("ascii")
-    cert_hash_b64 = base64.b64encode(hashlib.sha256(cert_b64.encode("ascii")).digest()).decode("ascii")
+    cert_hash_b64 = base64.b64encode(hashlib.sha256(cert_der).digest()).decode("ascii")
     return cert_b64, cert_hash_b64, cert.signature[:255]
 
 
@@ -58,7 +70,15 @@ def get_or_create_terminal_key(
     """Loads persistent terminal ECDSA P-256 keypair from SQLite or generates and stores it once."""
     row = conn.execute("SELECT private_key_pem, public_key_der_b64 FROM terminal_crypto WHERE id = 1").fetchone()
     if row:
-        return _load_private_key_cached(row["private_key_pem"], _keystore_password()), base64.b64decode(row["public_key_der_b64"])
+        priv = _load_private_key_cached(row["private_key_pem"], _keystore_password())
+        stored_pub_der = base64.b64decode(row["public_key_der_b64"], validate=True)
+        derived_pub_der = priv.public_key().public_bytes(
+            encoding=serialization.Encoding.DER,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        if not hmac.compare_digest(stored_pub_der, derived_pub_der):
+            raise ValueError("TERMINAL_KEYPAIR_MISMATCH")
+        return priv, stored_pub_der
 
     priv = ec.generate_private_key(ec.SECP256R1())
     priv_pem = priv.private_bytes(
@@ -113,7 +133,16 @@ def install_zatca_csid_cert(conn: sqlite3.Connection, cert_pem: str) -> dict:
         cert = x509.load_pem_x509_certificate(raw.encode("utf-8"))
     except Exception as exc:
         raise ValueError("INVALID_CSID_CERT") from exc
-    get_or_create_terminal_key(conn)
+    _priv, stored_pub_der = get_or_create_terminal_key(conn)
+    cert_pub = cert.public_key()
+    if not isinstance(cert_pub, ec.EllipticCurvePublicKey) or cert_pub.curve.name != "secp256r1":
+        raise ValueError("CSID_CERT_KEY_TYPE_UNSUPPORTED")
+    cert_pub_der = cert_pub.public_bytes(
+        encoding=serialization.Encoding.DER,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    if not hmac.compare_digest(stored_pub_der, cert_pub_der):
+        raise ValueError("CSID_CERT_KEY_MISMATCH")
     conn.execute("UPDATE terminal_crypto SET csid_cert_pem = ? WHERE id = 1", (raw,))
     conn.commit()
     not_after = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after.replace(tzinfo=timezone.utc)
@@ -229,16 +258,73 @@ def build_zatca_phase2(
         ET.SubElement(ET.SubElement(il, "cac:Item"), "cbc:Name").text = _xml_safe(it["name_ar"])
         ET.SubElement(ET.SubElement(il, "cac:Price"), "cbc:PriceAmount", {"currencyID": "SAR"}).text = _fmt_money(it["unit_price_minor"])
 
-    unsigned_xml = ET.tostring(root, encoding="unicode")
-    c14n_invoice = ET.canonicalize(unsigned_xml, with_comments=False)
-    xml_hash_b64 = base64.b64encode(hashlib.sha256(c14n_invoice.encode("utf-8")).digest())
-
     cert_row = conn.execute("SELECT csid_cert_pem FROM terminal_crypto WHERE id = 1").fetchone()
     csid_pem = (cert_row["csid_cert_pem"] or "").strip() if cert_row else ""
     if csid_pem:
-        cert_b64, cert_hash_b64, cert_stamp_sig = _load_csid_meta_cached(csid_pem)
+        # UBL requires the signature placeholder before the supplier party. Both the
+        # body placeholder and XAdES extension are excluded from the invoice digest.
+        root.set("xmlns:ext", "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2")
+        ubl_sig = ET.Element("cac:Signature")
+        ET.SubElement(ubl_sig, "cbc:ID").text = "urn:oasis:names:specification:ubl:signature:Invoice"
+        ET.SubElement(ubl_sig, "cbc:SignatureMethod").text = "urn:oasis:names:specification:ubl:dsig:enveloped:xades"
+        supplier_idx = next(
+            (idx for idx, child in enumerate(root) if child.tag == "cac:AccountingSupplierParty"),
+            len(root),
+        )
+        root.insert(supplier_idx, ubl_sig)
 
-        # Build xades:SignedProperties first so its C14N11 digest is included in ds:SignedInfo
+    unsigned_xml = ET.tostring(root, encoding="unicode")
+    if csid_pem:
+        digest_root = etree.fromstring(unsigned_xml.encode("utf-8"))
+        ubl_sig = digest_root.find("{urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2}Signature")
+        if ubl_sig is not None:
+            ubl_sig.getparent().remove(ubl_sig)
+        c14n_invoice = etree.tostring(digest_root, method="c14n", exclusive=False, with_comments=False)
+    else:
+        c14n_invoice = _canonicalize_xml(unsigned_xml)
+    xml_hash_b64 = base64.b64encode(hashlib.sha256(c14n_invoice).digest())
+    qr_sig_der = priv.sign(c14n_invoice, ec.ECDSA(hashes.SHA256()))
+
+    if csid_pem:
+        cert_b64, cert_hash_b64, cert_stamp_sig = _load_csid_meta_cached(csid_pem)
+    else:
+        cert_stamp_sig = priv.sign(pub_der, ec.ECDSA(hashes.SHA256()))
+
+    tlv = b"".join([
+        _encode_tlv(1, seller_name.encode("utf-8")),
+        _encode_tlv(2, vat_number.encode("utf-8")),
+        _encode_tlv(3, created_at.encode("utf-8")),
+        _encode_tlv(4, _fmt_money(total_minor).encode("utf-8")),
+        _encode_tlv(5, _fmt_money(vat_minor).encode("utf-8")),
+        _encode_tlv(6, xml_hash_b64),
+        _encode_tlv(7, base64.b64encode(qr_sig_der)),
+        _encode_tlv(8, pub_der),
+        _encode_tlv(9, cert_stamp_sig),
+    ])
+    qr_code = base64.b64encode(tlv).decode("ascii")
+
+    # Include the QR in the UBL body, but exclude it from the signed invoice digest.
+    # Its position is immediately before cac:Signature (when present) or the seller.
+    qr_reference = ET.Element("cac:AdditionalDocumentReference")
+    ET.SubElement(qr_reference, "cbc:ID").text = "QR"
+    qr_attachment = ET.SubElement(qr_reference, "cac:Attachment")
+    ET.SubElement(
+        qr_attachment,
+        "cbc:EmbeddedDocumentBinaryObject",
+        {"mimeCode": "text/plain", "encodingCode": "Base64"},
+    ).text = qr_code
+    qr_insert_idx = next(
+        (
+            idx for idx, child in enumerate(root)
+            if child.tag in ("cac:Signature", "cac:AccountingSupplierParty")
+        ),
+        len(root),
+    )
+    root.insert(qr_insert_idx, qr_reference)
+
+    if csid_pem:
+        # The SignedProperties digest and SignedInfo signature must be calculated in
+        # the final document's namespace context, not from detached XML fragments.
         sp_el = ET.Element("xades:SignedProperties", {
             "xmlns:xades": "http://uri.etsi.org/01903/v1.3.2#",
             "xmlns:ds": "http://www.w3.org/2000/09/xmldsig#",
@@ -249,10 +335,7 @@ def build_zatca_phase2(
         cd = ET.SubElement(ET.SubElement(ET.SubElement(ssp, "xades:SigningCertificate"), "xades:Cert"), "xades:CertDigest")
         ET.SubElement(cd, "ds:DigestMethod", {"Algorithm": "http://www.w3.org/2001/04/xmlenc#sha256"})
         ET.SubElement(cd, "ds:DigestValue").text = cert_hash_b64
-        c14n_props = ET.canonicalize(ET.tostring(sp_el, encoding="unicode"), with_comments=False)
-        props_digest_b64 = base64.b64encode(hashlib.sha256(c14n_props.encode("utf-8")).digest()).decode("ascii")
 
-        root.set("xmlns:ext", "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2")
         exts = ET.Element("ext:UBLExtensions")
         ext = ET.SubElement(exts, "ext:UBLExtension")
         ET.SubElement(ext, "ext:ExtensionURI").text = "urn:oasis:names:specification:ubl:dsig:enveloped:xades"
@@ -267,45 +350,65 @@ def build_zatca_phase2(
         ET.SubElement(si, "sbc:ReferencedSignatureID").text = "urn:oasis:names:specification:ubl:signature:Invoice"
         ds_sig = ET.SubElement(si, "ds:Signature", {"xmlns:ds": "http://www.w3.org/2000/09/xmldsig#", "Id": "signature"})
         signed_info = ET.SubElement(ds_sig, "ds:SignedInfo", {"xmlns:ds": "http://www.w3.org/2000/09/xmldsig#"})
-        ET.SubElement(signed_info, "ds:CanonicalizationMethod", {"Algorithm": "http://www.w3.org/2006/12/xml-c14n11"})
+        ET.SubElement(signed_info, "ds:CanonicalizationMethod", {"Algorithm": _C14N_1_0_URI})
         ET.SubElement(signed_info, "ds:SignatureMethod", {"Algorithm": "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256"})
         ref1 = ET.SubElement(signed_info, "ds:Reference", {"Id": "invoiceSignedData", "URI": ""})
+        transforms = ET.SubElement(ref1, "ds:Transforms")
+        xpath_uri = "http://www.w3.org/TR/1999/REC-xpath-19991116"
+        for expression in (
+            "not(//ancestor-or-self::ext:UBLExtensions)",
+            "not(//ancestor-or-self::cac:Signature)",
+            "not(//ancestor-or-self::cac:AdditionalDocumentReference[cbc:ID='QR'])",
+        ):
+            transform = ET.SubElement(transforms, "ds:Transform", {"Algorithm": xpath_uri})
+            ET.SubElement(transform, "ds:XPath").text = expression
+        ET.SubElement(transforms, "ds:Transform", {"Algorithm": _C14N_1_0_URI})
         ET.SubElement(ref1, "ds:DigestMethod", {"Algorithm": "http://www.w3.org/2001/04/xmlenc#sha256"})
         ET.SubElement(ref1, "ds:DigestValue").text = xml_hash_b64.decode("ascii")
         ref2 = ET.SubElement(signed_info, "ds:Reference", {
-            "Type": "http://www.w3.org/2000/09/xmldsig#SignatureProperties",
+            "Type": "http://uri.etsi.org/01903#SignedProperties",
             "URI": "#xadesSignedProperties",
         })
         ET.SubElement(ref2, "ds:DigestMethod", {"Algorithm": "http://www.w3.org/2001/04/xmlenc#sha256"})
-        ET.SubElement(ref2, "ds:DigestValue").text = props_digest_b64
+        ref2_digest = ET.SubElement(ref2, "ds:DigestValue")
 
-        c14n_signed_info = ET.canonicalize(ET.tostring(signed_info, encoding="unicode"), with_comments=False)
-        ecdsa_sig = priv.sign(c14n_signed_info.encode("utf-8"), ec.ECDSA(hashes.SHA256()))
-        ET.SubElement(ds_sig, "ds:SignatureValue").text = base64.b64encode(ecdsa_sig).decode("ascii")
+        ET.SubElement(ds_sig, "ds:SignatureValue")
         x509_data = ET.SubElement(ET.SubElement(ds_sig, "ds:KeyInfo"), "ds:X509Data")
         ET.SubElement(x509_data, "ds:X509Certificate").text = cert_b64
         obj = ET.SubElement(ds_sig, "ds:Object")
-        qp = ET.SubElement(obj, "xades:QualifyingProperties", {"xmlns:xades": "http://uri.etsi.org/01903/v1.3.2#", "Target": "signature"})
+        qp = ET.SubElement(obj, "xades:QualifyingProperties", {
+            "xmlns:xades": "http://uri.etsi.org/01903/v1.3.2#",
+            "Target": "#signature",
+        })
         qp.append(sp_el)
         root.insert(0, exts)
-        xml_str = ET.tostring(root, encoding="unicode")
-    else:
-        ecdsa_sig = priv.sign(c14n_invoice.encode("utf-8"), ec.ECDSA(hashes.SHA256()))
-        cert_stamp_sig = priv.sign(pub_der, ec.ECDSA(hashes.SHA256()))
-        xml_str = unsigned_xml
 
-    tlv = b"".join([
-        _encode_tlv(1, seller_name.encode("utf-8")),
-        _encode_tlv(2, vat_number.encode("utf-8")),
-        _encode_tlv(3, created_at.encode("utf-8")),
-        _encode_tlv(4, _fmt_money(total_minor).encode("utf-8")),
-        _encode_tlv(5, _fmt_money(vat_minor).encode("utf-8")),
-        _encode_tlv(6, xml_hash_b64),
-        _encode_tlv(7, base64.b64encode(ecdsa_sig)),
-        _encode_tlv(8, pub_der),
-        _encode_tlv(9, cert_stamp_sig),
-    ])
-    return xml_str, base64.b64encode(tlv).decode("ascii")
+        xml_parser = etree.XMLParser(resolve_entities=False, no_network=True, remove_blank_text=False)
+        signed_root = etree.fromstring(ET.tostring(root, encoding="utf-8"), parser=xml_parser)
+        ds_ns = "http://www.w3.org/2000/09/xmldsig#"
+        xades_ns = "http://uri.etsi.org/01903/v1.3.2#"
+        signed_properties = signed_root.find(f".//{{{xades_ns}}}SignedProperties")
+        signed_info_node = signed_root.find(f".//{{{ds_ns}}}SignedInfo")
+        signature_value_node = signed_root.find(f".//{{{ds_ns}}}SignatureValue")
+        if signed_properties is None or signed_info_node is None or signature_value_node is None:
+            raise ValueError("ZATCA_SIGNATURE_STRUCTURE_INVALID")
+        c14n_props = etree.tostring(signed_properties, method="c14n", exclusive=False, with_comments=False)
+        props_digest_b64 = base64.b64encode(hashlib.sha256(c14n_props).digest()).decode("ascii")
+        ref2_digest_node = signed_info_node.find(f".//{{{ds_ns}}}Reference[@URI='#xadesSignedProperties']/{{{ds_ns}}}DigestValue")
+        if ref2_digest_node is None:
+            raise ValueError("ZATCA_SIGNED_PROPERTIES_REFERENCE_MISSING")
+        ref2_digest_node.text = props_digest_b64
+        c14n_signed_info = etree.tostring(signed_info_node, method="c14n", exclusive=False, with_comments=False)
+        xml_signature_der = priv.sign(c14n_signed_info, ec.ECDSA(hashes.SHA256()))
+        sig_r, sig_s = decode_dss_signature(xml_signature_der)
+        coordinate_bytes = (priv.curve.key_size + 7) // 8
+        xml_signature_raw = sig_r.to_bytes(coordinate_bytes, "big") + sig_s.to_bytes(coordinate_bytes, "big")
+        signature_value_node.text = base64.b64encode(xml_signature_raw).decode("ascii")
+        xml_str = etree.tostring(signed_root, encoding="unicode")
+    else:
+        xml_str = ET.tostring(root, encoding="unicode")
+
+    return xml_str, qr_code
 
 
 def build_eta_ereceipt(

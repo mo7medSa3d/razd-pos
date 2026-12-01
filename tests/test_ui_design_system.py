@@ -105,7 +105,7 @@ class DesignSystemFoundationTests(unittest.TestCase):
 
     def test_sw_precaches_design_system_assets_and_manifest_matches(self):
         sw = (STATIC / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("razd-pos-v7.3", sw)
+        self.assertIn("razd-pos-v7.4", sw)
         self.assertIn("/razd-design.css", sw)
         self.assertIn("/razd-theme.js", sw)
         subprocess.run(["node", "--check", str(STATIC / "sw.js")], check=True)
@@ -234,6 +234,21 @@ class DesignSystemFoundationTests(unittest.TestCase):
             "cart-stepper", "prod-qty-pill", 'id="numpad-drawer"', 'id="hdr-tools-menu"', 'id="pay-main-total"', 'id="app-sidebar"', 'id="page-crumb"', "pay-heroes", "openNav(", "toggleSidebar(",
         ):
             self.assertIn(token, idx)
+
+    def test_v74_market_navigation_and_keyboard_workflows(self):
+        idx = (STATIC / "index.html").read_text(encoding="utf-8")
+        for token in (
+            'id="sidebar-backdrop"', 'aria-controls="app-sidebar"', 'class="pill local-state"',
+            "function syncSidebarControls()", "function syncSubNavigation(tabId, group, name)",
+            "activeNavButton = btn || findSidebarNavButton", "setSubButtonGroupActive(btn?.closest('.sub-tabs'), btn)",
+            "e.key === 'F2' || e.key === 'F9'", "if (e.key === 'F4')", "aria-pressed", "pos-shortcut-discount",
+        ):
+            self.assertIn(token, idx)
+        sw = (STATIC / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("razd-pos-v7.4", sw)
+        css = (STATIC / "razd-design.css").read_text(encoding="utf-8")
+        self.assertIn("--bg: #F4F6FA", css)
+        self.assertIn(".sidebar-backdrop.open", css)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,16 @@
+## [Unreleased]
+### Fixed
+- **Card-terminal checkout linkage**: Terminal requests now require an idempotency key, persist pending/unknown outcomes, fail closed on ambiguous results, and atomically bind approved card transactions to the matching invoice/tender; client-controlled ECR hosts are ignored to prevent server-side TCP/SSRF targeting.
+- **Wallet tenders**: Gift-card value is recorded as a real `WALLET` tender and debited in the same atomic checkout/accounting transaction, not applied as an invoice discount followed by a separate redeem call.
+- **Offline queue safety**: Failed queued sales remain visible in the pending count and are retained for retry/review; failed HTTP 400 responses are no longer silently discarded. Wallet and approved-terminal tenders are not queued offline.
+- **Cafe order traceability**: Checkout now stores takeaway/dine-in/delivery and table number, and carries that metadata through receipts and kitchen-display tickets.
+- **Wallet refunds**: Full and partial credit notes now credit the original wallet balance atomically with the credit-note journal; a missing/ambiguous wallet target blocks the refund.
+- **Scope note**: The configured TCP adapter speaks a RAZD JSON bridge contract; real provider certification and hardware/acquirer acceptance remain deployment-specific and unverified.
+
+### Improved
+- **Market-familiar POS/ERP navigation**: Refined the shared surfaces, component density, active sub-navigation and table/form styling; mobile navigation now opens as a dismissible drawer with backdrop and Escape support.
+- **Cashier ergonomics**: Added visible `/`, F2, F4 and F9 shortcut hints and matching actions, improved search labeling, and replaced the ambiguous always-offline header badge with a clear local-mode indicator plus a labeled sync queue.
+
 ## [7.3.0] - 2026-11-26
 - **Daftra / Odoo RTL App Shell & Collapsible Sidebar**: Replaced the cramped top navigation bar with a clean collapsible RTL Sidebar (`app-sidebar`) organized into 4 intuitive business modules (Sales & Customers, Inventory & Purchasing, Finance & Reports, Settings & Integrations) with minimalist monochrome SVG icons, a top Cobalt POS launch CTA, and bottom Cashier profile card.
 - **Auto-Focus POS & 2-Hero Pay Bar**: Sidebar auto-collapses to a sleek 72px icon rail in POS mode for maximum workspace, with side-by-side Cash (`#2E67FF`) + Card/Mada (`#0E142B`) hero checkout buttons and a balanced 4-pill secondary payment bar.

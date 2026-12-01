@@ -440,36 +440,62 @@ def process_ecommerce_order_webhook(
 
     parsed_items: list[tuple[str, int]] = []
     for it in items or []:
-        sku = (it.get("sku") or "").strip()
+        if not isinstance(it, dict):
+            raise ValueError("INVALID_WEBHOOK_ITEM")
+        sku = str(it.get("sku") or "").strip()
         if not sku:
-            continue
-        if it.get("qty_milli") is not None:
-            qty_milli = int(it["qty_milli"])
-        else:
-            qval = float(it.get("quantity", 1))
-            if not math.isfinite(qval):
-                raise ValueError("INVALID_WEBHOOK_QUANTITY")
-            qty_milli = int(round(qval * 1000))
-        if qty_milli > 0:
-            parsed_items.append((sku, qty_milli))
+            raise ValueError("WEBHOOK_SKU_REQUIRED")
+        try:
+            if it.get("qty_milli") is not None:
+                qty_milli = int(it["qty_milli"])
+            else:
+                qval = float(it.get("quantity", 1))
+                if not math.isfinite(qval):
+                    raise ValueError("INVALID_WEBHOOK_QUANTITY")
+                qty_milli = int(round(qval * 1000))
+        except (TypeError, ValueError, OverflowError) as exc:
+            if isinstance(exc, ValueError) and str(exc) == "INVALID_WEBHOOK_QUANTITY":
+                raise
+            raise ValueError("INVALID_WEBHOOK_QUANTITY") from exc
+        if qty_milli <= 0:
+            raise ValueError("INVALID_WEBHOOK_QUANTITY")
+        parsed_items.append((sku, qty_milli))
+    if not parsed_items:
+        raise ValueError("EMPTY_WEBHOOK_ITEMS")
 
     eid = str(uuid.uuid4())
     ts = _now_iso()
     conn.execute("BEGIN IMMEDIATE")
     try:
         existing = conn.execute(
-            "SELECT id, status FROM ecommerce_events WHERE external_order_id = ?",
-            (ext_id,),
+            "SELECT id, status FROM ecommerce_events WHERE provider = ? AND external_order_id = ?",
+            (prov, ext_id),
         ).fetchone()
         if existing:
             conn.rollback()
             return {"ok": True, "duplicate": True, "event_id": existing["id"], "deducted_skus": []}
 
-        deducted = []
+        qty_by_sku: dict[str, int] = {}
         for sku, qty_milli in parsed_items:
-            cur = conn.execute("UPDATE products SET stock_milli = stock_milli - ? WHERE sku = ?", (qty_milli, sku))
-            if cur.rowcount > 0:
-                deducted.append({"sku": sku, "qty_milli": qty_milli})
+            qty_by_sku[sku] = qty_by_sku.get(sku, 0) + qty_milli
+
+        deducted = []
+        for sku, qty_milli in qty_by_sku.items():
+            product = conn.execute(
+                "SELECT id, stock_milli, active FROM products WHERE sku = ?",
+                (sku,),
+            ).fetchone()
+            if not product or not product["active"]:
+                raise ValueError(f"PRODUCT_NOT_FOUND:{sku}")
+            if int(product["stock_milli"] or 0) < qty_milli:
+                raise ValueError(f"INSUFFICIENT_STOCK:{sku}")
+            cur = conn.execute(
+                "UPDATE products SET stock_milli = stock_milli - ? WHERE id = ? AND stock_milli >= ?",
+                (qty_milli, product["id"], qty_milli),
+            )
+            if cur.rowcount != 1:
+                raise ValueError(f"INSUFFICIENT_STOCK:{sku}")
+            deducted.append({"sku": sku, "qty_milli": qty_milli})
 
         conn.execute(
             "INSERT INTO ecommerce_events (id, provider, external_order_id, payload_json, status, created_at) VALUES (?, ?, ?, ?, 'APPLIED', ?)",
@@ -479,8 +505,8 @@ def process_ecommerce_order_webhook(
     except sqlite3.IntegrityError:
         conn.rollback()
         existing = conn.execute(
-            "SELECT id, status FROM ecommerce_events WHERE external_order_id = ?",
-            (ext_id,),
+            "SELECT id, status FROM ecommerce_events WHERE provider = ? AND external_order_id = ?",
+            (prov, ext_id),
         ).fetchone()
         if existing:
             return {"ok": True, "duplicate": True, "event_id": existing["id"], "deducted_skus": []}

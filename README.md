@@ -1,4 +1,4 @@
-# RAZD POS & ERP (v6.2.0)
+# RAZD POS & ERP (v7.3.0)
 
 Offline-first point-of-sale and ERP server (`app.local_pos_api`) plus optional multi-branch cloud sync and licensing service (`app.cloud_sync_api`), built with FastAPI and SQLite for Saudi Arabia (ZATCA Phase 2 UBL 2.1) and Egypt (ETA e-Receipt & B2B eInvoice v1.0).
 
@@ -18,7 +18,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Before running with `RAZD_ENV=production`, set strong random secrets (`>=16` chars) for `CLOUD_ADMIN_KEY` and `CLOUD_SYNC_TOKEN`, configure `CORS_ORIGINS` without `*`, and set `RAZD_ECR_HOST` if using card terminal payments.
+Before running with `RAZD_ENV=production`, set strong random secrets (`>=16` chars) for `CLOUD_ADMIN_KEY` and each tenant entry in `CLOUD_TENANT_SYNC_TOKENS`. Give every tenant a distinct token and configure each POS terminal with that tenant’s matching `CLOUD_SYNC_TOKEN`; the terminal sends its configured tenant ID with every request. Do not reuse a sync token across tenants. Configure `CORS_ORIGINS` without `*`. Card-terminal support requires a locally installed bridge at `RAZD_ECR_HOST` that implements RAZD’s JSON-over-TCP contract. An approved bridge response must echo the exact `amount_minor` and request `ref`; mismatches and timeouts are held as `UNKNOWN` for reconciliation, not retried as a new charge. This is not a vendor-certified Geidea/Mada integration; validate the acquirer protocol, hardware, settlement, reversals, and market certification before enabling live payments. Development mode without a bridge returns an explicitly `SIMULATED` approval and must never be treated as money collected.
 
 ## Configuration
 
@@ -30,7 +30,8 @@ Core variables validated by `core/config.py`:
 | `POS_DB_PATH` | `pos_local.db` (`data/local_pos.db` in Docker) | SQLite database path for the local POS server. |
 | `CLOUD_DB_PATH` | `cloud_sync.db` | SQLite database path for the cloud sync service. |
 | `CLOUD_ADMIN_KEY` | *(required in `production`, >=16 chars)* | Admin key protecting `/v1/license/issue`. |
-| `CLOUD_SYNC_TOKEN` | *(required in `production`, >=16 chars)* | Shared token authenticating cloud sync requests. |
+| `CLOUD_SYNC_TOKEN` | *(set per POS tenant; >=16 chars in production)* | Tenant-specific token sent by the local POS terminal. |
+| `CLOUD_TENANT_SYNC_TOKENS` | *(required by cloud service in `production`)* | JSON object mapping each tenant ID to its unique sync token; duplicate tokens are rejected. |
 | `CORS_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` (empty in `production`) | Comma-separated allowed CORS origins (`*` rejected in `production`). |
 | `LOG_LEVEL` | `INFO` | JSON log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`). |
 | `POS_HOST` | `127.0.0.1` | Bind host for the local POS server. |
@@ -62,8 +63,9 @@ Endpoints: `GET /api/health`, `GET /api/ready`, `GET /api/metrics`, `GET /api/ba
 ### Cloud Sync & Licensing Service
 
 ```bash
+TENANT_TOKEN="$(openssl rand -hex 32)"
 CLOUD_ADMIN_KEY="$(openssl rand -hex 32)" \
-CLOUD_SYNC_TOKEN="$(openssl rand -hex 32)" \
+CLOUD_TENANT_SYNC_TOKENS="{\"tenant-1\":\"${TENANT_TOKEN}\"}" \
 uvicorn app.cloud_sync_api:app --host 127.0.0.1 --port 8100
 ```
 
@@ -83,7 +85,7 @@ PYTHONPATH=. python3 -m unittest discover -s tests -v
 ### Docker
 
 ```bash
-docker build -t razd-pos:6.2.0 .
+docker build -t razd-pos:7.3.0 .
 
 # Local POS
 docker run -d --name razd-pos \
@@ -91,14 +93,14 @@ docker run -d --name razd-pos \
   -p 8000:8000 \
   -v razd_pos_data:/app/data \
   -v razd_pos_backups:/app/backups \
-  razd-pos:6.2.0
+  razd-pos:7.3.0
 
 # Cloud Sync (same image)
 docker run -d --name razd-cloud \
   --env-file .env \
   -p 8100:8100 \
   -v razd_cloud_data:/app/data \
-  razd-pos:6.2.0 \
+  razd-pos:7.3.0 \
   uvicorn app.cloud_sync_api:app --host 0.0.0.0 --port 8100
 ```
 

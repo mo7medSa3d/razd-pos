@@ -1,4 +1,4 @@
-const CACHE = 'razd-pos-v7.3';
+const CACHE = 'razd-pos-v7.4';
 const PRECACHE = [
   '/',
   '/manifest.json',

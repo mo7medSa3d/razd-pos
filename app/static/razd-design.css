@@ -1,14 +1,14 @@
-/* RAZD (رَزْد) v7.2 — Cobalt POS Design System (User Theme Tokens, WCAG 2.2 AA, Light/OLED Dark, RTL/LTR, Offline-First) */
+/* RAZD (رَزْد) v7.4 — Enterprise POS Design System (WCAG 2.2 AA, Light/OLED Dark, RTL/LTR, Offline-First) */
 
 :root {
-  /* Exact User Theme Tokens (Light) */
-  --card: #fafafa;
+  /* Calm light workspace surfaces */
+  --card: #ffffff;
   --ring: #2e6aff;
-  --input: #cccccc;
+  --input: #cfd7e3;
   --muted: #ffffff;
   --accent: #ffffff;
-  --border: #e7e4e4;
-  --radius: 1.3rem;
+  --border: #e4e8f0;
+  --radius: 0.875rem;
   --chart-1: #2e67ff;
   --chart-2: #00cdcc;
   --chart-3: #f9ff40;
@@ -16,12 +16,12 @@
   --chart-5: #ff2822;
   --popover: #ffffff;
   --primary: #2e67ff;
-  --sidebar: #fafafa;
+  --sidebar: #fbfcfe;
   --spacing: 0.25rem;
   --font-mono: Menlo, monospace;
   --font-sans: 'Open Sans', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, sans-serif;
   --secondary: #0e142b;
-  --background: #fcfcfc;
+  --background: #f4f6fa;
   --font-serif: Georgia, serif;
   --foreground: #0e142b;
   --destructive: #ff6c35;
@@ -32,7 +32,7 @@
   --letter-spacing: 0em;
   --shadow-opacity: 0;
   --sidebar-accent: #ffffff;
-  --sidebar-border: #e7e4e4;
+  --sidebar-border: #e4e8f0;
   --card-foreground: #0e142b;
   --shadow-offset-x: -50px;
   --shadow-offset-y: 2px;
@@ -48,10 +48,10 @@
   --sidebar-primary-foreground: #ffffff;
 
   /* Semantic Aliases (WCAG 2.2 AA Verified >= 4.5:1) */
-  --bg: #FCFCFC;
+  --bg: #F4F6FA;
   --surface: #FFFFFF;
-  --surface-2: #FAFAFA;
-  --border-strong: #CCCCCC;
+  --surface-2: #F7F9FC;
+  --border-strong: #CFD7E3;
   --ink: #0E142B;
   --ink-2: #3B4259;
   --ink-3: #525970;
@@ -68,16 +68,16 @@
   --danger-solid: #FF6C35;
   --danger-soft: #FFF1EB;
   --danger-soft-ink: #A83006;
-  --header-bg: #FAFAFA;
+  --header-bg: #FFFFFF;
   --header-ink: #0E142B;
   --header-muted: #525970;
-  --header-border: #E7E4E4;
+  --header-border: #E4E8F0;
   --focus-ring: 0 0 0 3px rgba(46, 106, 255, 0.28);
-  --shadow-sm: 0 1px 2px rgba(14, 20, 43, 0.04);
+  --shadow-sm: 0 1px 3px rgba(14, 20, 43, 0.06);
   --shadow-lg: 0 18px 40px rgba(14, 20, 43, 0.14);
-  --radius-sm: 0.65rem;
-  --radius-md: 0.95rem;
-  --radius-lg: 1.3rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -88,14 +88,14 @@
 }
 
 [data-theme="dark"] {
-  /* Exact User Theme Tokens (OLED Dark) */
+  /* OLED dark workspace surfaces */
   --card: #0f0f0f;
   --ring: #2e6aff;
   --input: #162151;
   --muted: #181818;
   --accent: #000e39;
   --border: #26272e;
-  --radius: 1.3rem;
+  --radius: 0.875rem;
   --chart-1: #2e67ff;
   --chart-2: #00cdcc;
   --chart-3: #f9ff40;
@@ -1380,3 +1380,76 @@ tbody tr:hover {
 }
 .offline-pill.has-q { display: inline-flex; }
 .scroll-sm { max-height: 220px; overflow-y: auto; }
+
+/* v7.4 Market-workflow polish: calmer surfaces, clear navigation and touch-first POS */
+body { font-size: 14px; }
+.app-sidebar { background: var(--surface); }
+.sb-nav { gap: 10px; padding: 10px 10px 16px; }
+.sb-group { gap: 4px; }
+.sb-group-lbl { font-size: 10px; letter-spacing: 0.04em; }
+.sb-item { min-height: 42px; color: var(--ink-2); font-weight: 600; }
+.sb-item.active { background: var(--brand-soft); color: var(--brand-soft-ink); border: 1px solid var(--brand-soft); box-shadow: none; }
+[dir="rtl"] .sb-item.active { box-shadow: none; }
+.sb-pos-cta { border-radius: var(--radius-md); }
+.app-topbar { min-height: 64px; }
+.topbar-crumb { font-size: 15px; }
+.o-control-panel { align-items: flex-start; padding-block: 14px; }
+.cp-left, .cp-right { min-width: 0; }
+.cp-title { font-size: 17px; }
+.sub-tabs { border-radius: var(--radius-md); }
+.sub-btn { min-height: 36px; border: 1px solid transparent; border-radius: var(--radius-sm); }
+.sub-btn.active { background: var(--surface); color: var(--brand-soft-ink); border-color: var(--border); box-shadow: var(--shadow-sm); }
+.o-list-card { border-radius: var(--radius-md); }
+.o-list-card table th { white-space: nowrap; }
+.o-list-card table tbody tr:last-child td { border-bottom: 0; }
+.btn-sm, .t-btn-sm { min-height: 40px; }
+input:hover, select:hover, textarea:hover { border-color: var(--border-strong); }
+
+.sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  border: 0;
+  background: rgba(14, 20, 43, 0.42);
+  cursor: pointer;
+}
+.sidebar-backdrop.open { display: block; }
+
+.catalog-pane { background: var(--bg); }
+.search-bar-wrap input { border-radius: var(--radius-md); }
+.cat-pill { border-radius: var(--radius-sm); }
+.products-grid { gap: 12px; }
+.prod-card { border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+.prod-card:hover { box-shadow: 0 8px 22px rgba(14, 20, 43, 0.10); }
+.prod-img-wrap { background: linear-gradient(180deg, var(--brand-soft), var(--surface-2)); }
+.oline { border-radius: var(--radius-md); }
+.order-head, .order-summary { background: var(--surface); }
+.pay-bar { box-shadow: 0 -1px 0 var(--border); }
+.pos-shortcuts { padding-inline: 2px; }
+.kbd-chip kbd { font: inherit; font-size: 10px; font-weight: 800; color: var(--ink); }
+.pill.local-state .dot { background: var(--chart-2); }
+.pill.offline-state .dot { background: var(--danger); }
+
+@media (min-width: 1025px) {
+  .sidebar-backdrop { display: none !important; }
+}
+
+@media (max-width: 1024px) {
+  body.sidebar-open { overflow: hidden; }
+  .app-sidebar { transition: transform 180ms ease, visibility 180ms ease; }
+  .app-sidebar.collapsed { visibility: hidden; pointer-events: none; }
+  .app-sidebar:not(.collapsed) { visibility: visible; pointer-events: auto; }
+}
+
+@media (max-width: 768px) {
+  .app-topbar { position: sticky; top: 0; z-index: 20; }
+  .o-control-panel { padding: 12px; gap: 10px; }
+  .cp-left, .cp-right { width: 100%; gap: 8px; }
+  .cp-title { font-size: 16px; }
+  .sub-tabs { width: 100%; }
+  .page { padding: 12px 10px 24px; }
+  .mob-cart .pay-bar { position: sticky; bottom: 0; z-index: 8; box-shadow: 0 -8px 20px rgba(14, 20, 43, 0.08); }
+  .pos-shortcuts { gap: 5px; font-size: 10px; }
+  .kbd-chip { padding: 2px 6px; }
+}

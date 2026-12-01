@@ -286,10 +286,15 @@ class ShiftCloseReport:
     declared_cash_minor: int
     cash_variance_minor: int
     expected_card_minor: int
+    declared_card_minor: int
+    card_variance_minor: int
     expected_instapay_minor: int
+    declared_instapay_minor: int
+    instapay_variance_minor: int
     expected_credit_minor: int
     total_sales_minor: int
     credit_notes_count: int
+    closed_by_user_id: str
     requires_owner_alert: bool
 
 
@@ -300,6 +305,7 @@ def close_shift_blind(
     declared_cash_minor: int,
     declared_card_minor: int = 0,
     declared_instapay_minor: int = 0,
+    actor_user_id: str | None = None,
     variance_threshold_minor: int = 500,
 ) -> ShiftCloseReport:
     if declared_cash_minor < 0:
@@ -314,6 +320,19 @@ def close_shift_blind(
         shift = conn.execute("SELECT * FROM shifts WHERE id = ? AND status = 'OPEN'", (shift_id,)).fetchone()
         if not shift:
             raise ShiftError("OPEN_SHIFT_NOT_FOUND")
+
+        closer_id = (actor_user_id or shift["user_id"]).strip()
+        closer = conn.execute(
+            "SELECT id, role, permissions_json FROM users WHERE id = ?",
+            (closer_id,),
+        ).fetchone()
+        if not closer:
+            raise ShiftError("USER_NOT_FOUND")
+        closer_permissions = _merge_permissions(closer["role"], closer["permissions_json"])
+        if not closer_permissions.get("can_close_shift", False):
+            raise ShiftError("SHIFT_CLOSE_PERMISSION_DENIED")
+        if closer["role"] not in ("OWNER", "MANAGER") and closer_id != shift["user_id"]:
+            raise ShiftError("SHIFT_NOT_OWNED")
 
         tenders = conn.execute(
             """
@@ -331,16 +350,29 @@ def close_shift_blind(
             "SELECT COUNT(*) AS cnt FROM invoices WHERE shift_id = ? AND doc_type = 'CREDIT_NOTE'",
             (shift_id,),
         ).fetchone()
-        cn_cash = conn.execute(
-            "SELECT COALESCE(SUM(total_minor), 0) AS total FROM invoices WHERE shift_id = ? AND doc_type = 'CREDIT_NOTE' AND refund_method = 'CASH'",
+        refunds = conn.execute(
+            """
+            SELECT refund_method, COALESCE(SUM(total_minor), 0) AS total
+            FROM invoices
+            WHERE shift_id = ? AND doc_type = 'CREDIT_NOTE'
+            GROUP BY refund_method
+            """,
             (shift_id,),
-        ).fetchone()
+        ).fetchall()
+        refunds_by_method = {r["refund_method"]: int(r["total"] or 0) for r in refunds}
 
-        cash_sales = by_method.get("CASH", 0)
-        card_sales = by_method.get("CARD_MADA", 0)
-        instapay_sales = by_method.get("INSTAPAY", 0) + by_method.get("WALLET", 0)
-        credit_sales = by_method.get("CREDIT", 0)
-        total_sales = cash_sales + card_sales + instapay_sales + credit_sales
+        cash_sales = int(by_method.get("CASH", 0))
+        card_sales = int(by_method.get("CARD_MADA", 0))
+        instapay_sales = int(by_method.get("INSTAPAY", 0)) + int(by_method.get("WALLET", 0))
+        credit_sales = int(by_method.get("CREDIT", 0))
+        cash_refunds = refunds_by_method.get("CASH", 0)
+        card_refunds = refunds_by_method.get("CARD_MADA", 0)
+        instapay_refunds = refunds_by_method.get("INSTAPAY", 0) + refunds_by_method.get("WALLET", 0)
+        credit_refunds = refunds_by_method.get("CREDIT", 0)
+        expected_card = card_sales - card_refunds
+        expected_instapay = instapay_sales - instapay_refunds
+        expected_credit = credit_sales - credit_refunds
+        total_sales = cash_sales + card_sales + instapay_sales + credit_sales - sum(refunds_by_method.values())
 
         mov_rows = conn.execute(
             "SELECT kind, COALESCE(SUM(amount_minor), 0) AS total FROM shift_cash_movements WHERE shift_id = ? GROUP BY kind",
@@ -352,32 +384,43 @@ def close_shift_blind(
             + cash_sales
             + by_mov.get("CASH_IN", 0)
             - by_mov.get("CASH_OUT", 0)
-            - cn_cash["total"]
+            - cash_refunds
         )
         cash_variance = declared_cash_minor - expected_cash
-        requires_alert = abs(cash_variance) >= variance_threshold_minor or cn_all["cnt"] > 0
+        card_variance = declared_card_minor - expected_card
+        instapay_variance = declared_instapay_minor - expected_instapay
+        requires_alert = (
+            abs(cash_variance) >= variance_threshold_minor
+            or abs(card_variance) >= variance_threshold_minor
+            or abs(instapay_variance) >= variance_threshold_minor
+            or cn_all["cnt"] > 0
+        )
 
         ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         conn.execute(
             """
             UPDATE shifts SET
-                closed_at = ?, declared_cash_minor = ?, declared_card_minor = ?,
+                closed_at = ?, closed_by_user_id = ?, declared_cash_minor = ?, declared_card_minor = ?,
                 declared_instapay_minor = ?, expected_cash_minor = ?, expected_card_minor = ?,
-                expected_instapay_minor = ?, cash_variance_minor = ?, status = 'CLOSED'
+                expected_instapay_minor = ?, cash_variance_minor = ?, card_variance_minor = ?,
+                instapay_variance_minor = ?, status = 'CLOSED'
             WHERE id = ?
             """,
             (
-                ts, declared_cash_minor, declared_card_minor, declared_instapay_minor,
-                expected_cash, card_sales, instapay_sales, cash_variance, shift_id,
+                ts, closer_id, declared_cash_minor, declared_card_minor, declared_instapay_minor,
+                expected_cash, expected_card, expected_instapay, cash_variance, card_variance,
+                instapay_variance, shift_id,
             ),
         )
         conn.execute(
             "INSERT INTO audit_log (user_id, action, details_json, created_at) VALUES (?, 'BLIND_SHIFT_CLOSE', ?, ?)",
             (
-                shift["user_id"],
+                closer_id,
                 json.dumps({
                     "shift_id": shift_id,
                     "cash_variance_minor": cash_variance,
+                    "card_variance_minor": card_variance,
+                    "instapay_variance_minor": instapay_variance,
                     "credit_notes_count": cn_all["cnt"],
                 }),
                 ts,
@@ -393,11 +436,16 @@ def close_shift_blind(
         expected_cash_minor=expected_cash,
         declared_cash_minor=declared_cash_minor,
         cash_variance_minor=cash_variance,
-        expected_card_minor=card_sales,
-        expected_instapay_minor=instapay_sales,
-        expected_credit_minor=credit_sales,
+        expected_card_minor=expected_card,
+        declared_card_minor=declared_card_minor,
+        card_variance_minor=card_variance,
+        expected_instapay_minor=expected_instapay,
+        declared_instapay_minor=declared_instapay_minor,
+        instapay_variance_minor=instapay_variance,
+        expected_credit_minor=expected_credit,
         total_sales_minor=total_sales,
         credit_notes_count=cn_all["cnt"],
+        closed_by_user_id=closer_id,
         requires_owner_alert=requires_alert,
     )
 

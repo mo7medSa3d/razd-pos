@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -73,7 +74,47 @@ class RazdV60CommercialErpTests(unittest.TestCase):
         self.assertEqual(je.status_code, 200)
         self.assertEqual(je.json()["total_debit_minor"], 100000)
 
-        # 2. Bank reconciliation with 2.50 SAR bank merchant fee
+        # 2. An unmatched statement is stored for follow-up without posting a fee.
+        unmatched = self.client.post(
+            "/api/accounting/bank-reconcile",
+            headers=self.hdr,
+            json={"statement_date": "2026-11-26", "reference": "UNMATCHED-1", "bank_amount_minor": 10000, "bank_fee_minor": 500},
+        )
+        self.assertEqual((unmatched.status_code, unmatched.json()["status"]), (200, "UNMATCHED"))
+        self.assertEqual(
+            self.app.state.conn.execute("SELECT COUNT(*) FROM journal_entries WHERE ref_type = 'BANK_FEE'").fetchone()[0],
+            0,
+        )
+
+        # Record a 502.50 SAR card-clearing journal, then reconcile a 500.00 deposit
+        # plus 2.50 SAR fee. A mismatch stays available for correction and posts no fee.
+        clearing = self.client.post(
+            "/api/accounting/journal-entries",
+            headers=self.hdr,
+            json={
+                "memo": "تسوية مدى إلى البنك",
+                "lines": [
+                    {"account_code": "1020", "debit_minor": 50250, "credit_minor": 0},
+                    {"account_code": "1010", "debit_minor": 0, "credit_minor": 50250},
+                ],
+            },
+        )
+        self.assertEqual(clearing.status_code, 200)
+        candidates = self.client.get("/api/accounting/bank-reconcile/candidates", headers=self.hdr).json()
+        self.assertIn(clearing.json()["journal_id"], {row["id"] for row in candidates})
+        mismatched = self.client.post(
+            "/api/accounting/bank-reconcile",
+            headers=self.hdr,
+            json={
+                "statement_date": "2026-11-26",
+                "reference": "MADA-SET-001-RETRY",
+                "bank_amount_minor": 49000,
+                "bank_fee_minor": 250,
+                "matched_journal_id": clearing.json()["journal_id"],
+            },
+        )
+        self.assertEqual((mismatched.status_code, mismatched.json()["status"]), (200, "MISMATCHED"))
+        self.assertEqual(mismatched.json()["variance_minor"], -1000)
         rec = self.client.post(
             "/api/accounting/bank-reconcile",
             headers=self.hdr,
@@ -82,10 +123,28 @@ class RazdV60CommercialErpTests(unittest.TestCase):
                 "reference": "MADA-SET-001",
                 "bank_amount_minor": 50000,
                 "bank_fee_minor": 250,
+                "matched_journal_id": clearing.json()["journal_id"],
             },
         )
         self.assertEqual(rec.status_code, 200)
         self.assertEqual(rec.json()["status"], "RECONCILED")
+        duplicate = self.client.post(
+            "/api/accounting/bank-reconcile",
+            headers=self.hdr,
+            json={
+                "statement_date": "2026-11-26",
+                "reference": "MADA-SET-001-DUPLICATE",
+                "bank_amount_minor": 50000,
+                "bank_fee_minor": 250,
+                "matched_journal_id": clearing.json()["journal_id"],
+            },
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertIn("JOURNAL_ALREADY_RECONCILED", duplicate.json()["detail"])
+        self.assertEqual(
+            self.app.state.conn.execute("SELECT COUNT(*) FROM journal_entries WHERE ref_type = 'BANK_FEE'").fetchone()[0],
+            1,
+        )
 
         # 3. Verify Income Statement & Balanced Balance Sheet
         inc = self.client.get("/api/accounting/income-statement", headers=self.hdr).json()
@@ -114,13 +173,15 @@ class RazdV60CommercialErpTests(unittest.TestCase):
 
     def test_02_egypt_eta_b2b_einvoice_v1_wht_and_form41(self) -> None:
         p = self.prods[0]
+        net_minor = p["price_minor"] * 2
+        vat_minor = (net_minor * 1500 + 5000) // 10000
         sale = self.client.post(
             "/api/checkout",
             headers=self.hdr,
             json={
                 "user_id": self.owner_id,
-                "items": [{"product_id": p["id"], "qty_milli": 2000, "unit_price_minor": 10000, "name_ar": p["name_ar"]}],
-                "payments": [{"method": "CASH", "amount_minor": 23000}],
+                "items": [{"product_id": p["id"], "qty_milli": 2000, "unit_price_minor": p["price_minor"], "name_ar": p["name_ar"]}],
+                "payments": [{"method": "CASH", "amount_minor": net_minor + vat_minor}],
             },
         )
         self.assertEqual(sale.status_code, 200)
@@ -197,37 +258,52 @@ class RazdV60CommercialErpTests(unittest.TestCase):
         # Staff advance 200.00
         self.client.post("/api/hr/advance", headers=self.hdr, json={"user_id": self.owner_id, "amount_minor": 20000, "note": "سلفة"})
 
-        # Open shift with 100.00, sell 200.00 cash -> expected 300.00; close blind with 250.00 -> 50.00 shortage
+        # Sell one authoritative-price item for cash, then close with zero declared cash to capture a shortage.
         sh_res = self.client.post("/api/shift/open", headers=self.hdr, json={"user_id": self.owner_id, "opening_cash_minor": 10000})
         sh = sh_res.json() if sh_res.status_code == 200 else self.client.get("/api/shifts", headers=self.hdr).json()[0]
         shift_id = sh.get("shift_id") or sh.get("id")
         p = self.prods[0]
-        self.client.post(
+        total_minor = p["price_minor"] + (p["price_minor"] * 1500 + 5000) // 10000
+        sale = self.client.post(
             "/api/checkout",
             headers=self.hdr,
             json={
                 "user_id": self.owner_id,
-                "items": [{"product_id": p["id"], "qty_milli": 1000, "unit_price_minor": 20000, "name_ar": p["name_ar"]}],
-                "payments": [{"method": "CASH", "amount_minor": 23000}],
+                "items": [{"product_id": p["id"], "qty_milli": 1000, "unit_price_minor": p["price_minor"], "name_ar": p["name_ar"]}],
+                "payments": [{"method": "CASH", "amount_minor": total_minor}],
             },
         )
-        closed = self.client.post("/api/shift/close-blind", headers=self.hdr, json={"shift_id": shift_id, "declared_cash_minor": 0}).json()
+        self.assertEqual(sale.status_code, 200)
+        closed = self.client.post(
+            "/api/shift/close-blind",
+            headers=self.hdr,
+            json={"shift_id": shift_id, "declared_cash_minor": 0, "declared_card_minor": 0, "declared_instapay_minor": 0},
+        ).json()
         expected_shortage = max(0, -int(closed.get("cash_variance_minor", 0)))
 
         month = datetime.now(timezone.utc).strftime("%Y-%m")
         pay = self.client.get("/api/hr/payroll", headers=self.hdr, params={"month": month}).json()
         emp = [e for e in pay["employees"] if e["user_id"] == self.owner_id][0]
-        # 400000 base + 1000 commission (5% of 20000) - 20000 advance - 5000 shortage = 376000
-        self.assertEqual(emp["commission_minor"], 1150)
+        # Commission is 5% of the finalized invoice total; all sale pricing is server-authoritative.
+        expected_commission = (total_minor * 500 + 5000) // 10000
+        self.assertEqual(emp["commission_minor"], expected_commission)
         self.assertEqual(emp["advances_minor"], 20000)
         self.assertGreater(expected_shortage, 0)
         self.assertEqual(emp["shortages_minor"], expected_shortage)
         self.assertEqual(emp["net_salary_minor"], 400000 + emp["commission_minor"] - 20000 - expected_shortage)
 
     def test_05_mada_ecr_instapay_qr_delivery_hub_migration_and_pwa(self) -> None:
-        # 1. Geidea/Mada ECR simulated payment
-        ecr = self.client.post("/api/payments/terminal", headers=self.hdr, json={"provider": "GEIDEA_ECR", "amount_minor": 15000}).json()
+        # 1. Development-only ECR simulation (never a live settlement).
+        with patch.dict(os.environ, {"RAZD_ENV": "development", "RAZD_ECR_HOST": ""}, clear=False):
+            ecr_response = self.client.post(
+                "/api/payments/terminal",
+                headers={**self.hdr, "Idempotency-Key": "legacy-ecr-test-05"},
+                json={"provider": "GEIDEA_ECR", "amount_minor": 15000},
+            )
+        self.assertEqual(ecr_response.status_code, 200, ecr_response.text)
+        ecr = ecr_response.json()
         self.assertEqual(ecr["status"], "APPROVED")
+        self.assertEqual(ecr["mode"], "SIMULATED")
         self.assertEqual(len(ecr["rrn"]), 12)
 
         # 2. Egypt InstaPay EMVCo QR
@@ -358,10 +434,12 @@ class RazdV60CommercialErpTests(unittest.TestCase):
         p = self.prods[0]
         stock_before = p["stock_milli"]
         idem_hdr = {**self.hdr, "Idempotency-Key": "idem-http-checkout-001"}
+        net_minor = p["price_minor"] * 2
+        total_minor = net_minor + (net_minor * 1500 + 5000) // 10000
         payload = {
             "user_id": self.owner_id,
-            "items": [{"product_id": p["id"], "qty_milli": 2000, "unit_price_minor": 10000, "name_ar": p["name_ar"]}],
-            "payments": [{"method": "CASH", "amount_minor": 23000}],
+            "items": [{"product_id": p["id"], "qty_milli": 2000, "unit_price_minor": p["price_minor"], "name_ar": p["name_ar"]}],
+            "payments": [{"method": "CASH", "amount_minor": total_minor}],
         }
 
         r1 = self.client.post("/api/checkout", headers=idem_hdr, json=payload)
@@ -387,11 +465,12 @@ class RazdV60CommercialErpTests(unittest.TestCase):
         self.assertEqual(print_jobs, 1)
 
         # Direct core.checkout contract check for idempotent_replay flag
+        core_total_minor = p["price_minor"] + (p["price_minor"] * 1500 + 5000) // 10000
         req = SaleRequest(
             user_id=self.owner_id,
             shift_id=None,
-            items=[CartItem(product_id=p["id"], qty_milli=1000, unit_price_minor=10000, name_ar=p["name_ar"])],
-            payments=[TenderPayment(method="CASH", amount_minor=11500)],
+            items=[CartItem(product_id=p["id"], qty_milli=1000, unit_price_minor=p["price_minor"], name_ar=p["name_ar"])],
+            payments=[TenderPayment(method="CASH", amount_minor=core_total_minor)],
             idempotency_key="idem-core-checkout-001",
         )
         inv1 = finalize_sale(self.app.state.conn, req)
@@ -463,6 +542,202 @@ class RazdV60CommercialErpTests(unittest.TestCase):
             self.assertIn("USING INDEX", plan_text.upper(), f"Expected index usage for `{sql}`, got: {plan_text}")
             self.assertIn(expected_index, plan_text, f"Expected `{expected_index}` for `{sql}`, got: {plan_text}")
             self.assertNotIn("SCAN", plan_text.upper(), f"Full table SCAN detected for `{sql}`: {plan_text}")
+
+    def test_12_wallet_and_terminal_tenders_post_and_link_atomically(self) -> None:
+        prod_res = self.client.post(
+            "/api/products",
+            headers=self.hdr,
+            json={
+                "sku": "INTEG-PAY-1", "name_ar": "صنف تكامل الدفع",
+                "price_minor": 10000, "cost_minor": 4000, "stock_milli": 10000,
+            },
+        )
+        self.assertEqual(prod_res.status_code, 200)
+        pid = prod_res.json()["product_id"]
+        shift_id = self.client.get("/api/status", headers=self.hdr).json()["active_shift_id"]
+        total_minor = 11500  # 10,000 + 15% VAT, in minor currency units
+        item = {"product_id": pid, "qty_milli": 1000, "unit_price_minor": 10000, "name_ar": "صنف تكامل الدفع"}
+
+        # The ECR request is replay-safe, explicitly sandboxed here, and then tied to
+        # the posted card tender and invoice in the checkout transaction.
+        no_key = self.client.post(
+            "/api/payments/terminal", headers=self.hdr,
+            json={"provider": "GEIDEA_ECR", "amount_minor": total_minor},
+        )
+        self.assertEqual(no_key.status_code, 400)
+        with patch.dict(os.environ, {"RAZD_ENV": "development", "RAZD_ECR_HOST": ""}, clear=False):
+            terminal = self.client.post(
+                "/api/payments/terminal",
+                headers={**self.hdr, "Idempotency-Key": "terminal-request-integ-1"},
+                json={"provider": "GEIDEA_ECR", "amount_minor": total_minor, "ecr_host": "127.0.0.1"},
+            )
+            self.assertEqual(terminal.status_code, 200, terminal.text)
+            tx = terminal.json()
+            self.assertEqual(tx["status"], "APPROVED")
+            self.assertEqual(tx["mode"], "SIMULATED")
+            ecr_sale_payload = {
+                "user_id": self.owner_id, "shift_id": shift_id, "items": [item],
+                "payments": [{"method": "CARD_MADA", "amount_minor": total_minor, "reference": f"ECR:{tx['transaction_id']}"}],
+            }
+            sale = self.client.post(
+                "/api/checkout", headers={**self.hdr, "Idempotency-Key": "checkout-ecr-integ-1"}, json=ecr_sale_payload,
+            )
+            self.assertEqual(sale.status_code, 200, sale.text)
+            invoice_id = sale.json()["id"]
+            linked = self.app.state.conn.execute(
+                "SELECT invoice_id, status FROM terminal_transactions WHERE id = ?", (tx["transaction_id"],)
+            ).fetchone()
+            self.assertEqual((linked["invoice_id"], linked["status"]), (invoice_id, "APPROVED"))
+            ecr_payment = self.app.state.conn.execute(
+                "SELECT method, amount_minor, reference FROM invoice_payments WHERE invoice_id = ?", (invoice_id,)
+            ).fetchone()
+            self.assertEqual((ecr_payment["method"], ecr_payment["amount_minor"]), ("CARD_MADA", total_minor))
+            self.assertEqual(ecr_payment["reference"], f"ECR:{tx['transaction_id']}")
+            replay = self.client.post(
+                "/api/checkout", headers={**self.hdr, "Idempotency-Key": "checkout-ecr-integ-1"}, json=ecr_sale_payload,
+            )
+            self.assertEqual(replay.status_code, 200)
+            self.assertEqual(replay.json()["id"], invoice_id)
+
+            # A terminal approval for a different amount cannot be attached to checkout.
+            mismatch_tx = self.client.post(
+                "/api/payments/terminal",
+                headers={**self.hdr, "Idempotency-Key": "terminal-request-integ-mismatch"},
+                json={"provider": "GEIDEA_ECR", "amount_minor": total_minor - 1},
+            ).json()
+            mismatch_payload = {
+                **ecr_sale_payload,
+                "payments": [{"method": "CARD_MADA", "amount_minor": total_minor, "reference": f"ECR:{mismatch_tx['transaction_id']}"}],
+            }
+            mismatch = self.client.post(
+                "/api/checkout", headers={**self.hdr, "Idempotency-Key": "checkout-ecr-mismatch"}, json=mismatch_payload,
+            )
+            self.assertEqual(mismatch.status_code, 400)
+            self.assertEqual(mismatch.json()["detail"], "TERMINAL_AMOUNT_MISMATCH")
+            self.assertIsNone(self.app.state.conn.execute(
+                "SELECT invoice_id FROM terminal_transactions WHERE id = ?", (mismatch_tx["transaction_id"],)
+            ).fetchone()["invoice_id"])
+
+        # Wallet value is a tender, not a discount; its balance/ledger move only
+        # when the invoice posts, and an idempotent replay cannot spend it twice.
+        issued = self.client.post(
+            "/api/wallets", headers=self.hdr,
+            json={"code": "INTEG-WALLET-30", "initial_balance_minor": 3000},
+        )
+        self.assertEqual(issued.status_code, 200, issued.text)
+        wallet_sale_payload = {
+            "user_id": self.owner_id, "shift_id": shift_id, "items": [item],
+            "payments": [
+                {"method": "WALLET", "amount_minor": 3000, "reference": "INTEG-WALLET-30"},
+                {"method": "CASH", "amount_minor": 8500},
+            ],
+        }
+        wallet_sale = self.client.post(
+            "/api/checkout", headers={**self.hdr, "Idempotency-Key": "checkout-wallet-integ-1"}, json=wallet_sale_payload,
+        )
+        self.assertEqual(wallet_sale.status_code, 200, wallet_sale.text)
+        wallet_invoice_id = wallet_sale.json()["id"]
+        invoice = self.app.state.conn.execute("SELECT total_minor, discount_minor FROM invoices WHERE id = ?", (wallet_invoice_id,)).fetchone()
+        self.assertEqual((invoice["total_minor"], invoice["discount_minor"]), (total_minor, 0))
+        wallet = self.app.state.conn.execute(
+            "SELECT id, balance_minor FROM wallets WHERE code = 'INTEG-WALLET-30'"
+        ).fetchone()
+        self.assertEqual(wallet["balance_minor"], 0)
+        wallet_txns = self.app.state.conn.execute(
+            "SELECT delta_minor, ref_id FROM wallet_txns WHERE wallet_id = ? AND reason = 'REDEEM'", (wallet["id"],)
+        ).fetchall()
+        self.assertEqual([(row["delta_minor"], row["ref_id"]) for row in wallet_txns], [(-3000, wallet_invoice_id)])
+        wallet_payment = self.app.state.conn.execute(
+            "SELECT reference FROM invoice_payments WHERE invoice_id = ? AND method = 'WALLET'", (wallet_invoice_id,)
+        ).fetchone()
+        self.assertEqual(wallet_payment["reference"], f"WALLET:{wallet['id']}")
+        wallet_journal = self.app.state.conn.execute(
+            """SELECT jl.debit_minor FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
+               WHERE je.ref_type = 'POS_SALE' AND je.ref_id = ? AND jl.account_code = '2300'""",
+            (wallet_invoice_id,),
+        ).fetchone()
+        self.assertEqual(wallet_journal["debit_minor"], 3000)
+
+        replay_wallet = self.client.post(
+            "/api/checkout", headers={**self.hdr, "Idempotency-Key": "checkout-wallet-integ-1"}, json=wallet_sale_payload,
+        )
+        self.assertEqual(replay_wallet.status_code, 200)
+        self.assertEqual(replay_wallet.json()["id"], wallet_invoice_id)
+        self.assertEqual(self.app.state.conn.execute(
+            "SELECT COUNT(*) FROM wallet_txns WHERE wallet_id = ? AND reason = 'REDEEM'", (wallet["id"],)
+        ).fetchone()[0], 1)
+        insufficient = {
+            **wallet_sale_payload,
+            "payments": [
+                {"method": "WALLET", "amount_minor": 1000, "reference": "INTEG-WALLET-30"},
+                {"method": "CASH", "amount_minor": total_minor - 1000},
+            ],
+        }
+        blocked = self.client.post(
+            "/api/checkout", headers={**self.hdr, "Idempotency-Key": "checkout-wallet-insufficient"}, json=insufficient,
+        )
+        self.assertEqual(blocked.status_code, 400)
+        self.assertEqual(blocked.json()["detail"], "INSUFFICIENT_WALLET_BALANCE")
+        self.assertEqual(self.app.state.conn.execute("SELECT COUNT(*) FROM invoices").fetchone()[0], 2)
+
+    def test_13_wallet_refunds_recredit_the_original_wallet_atomically(self) -> None:
+        product = self.client.post(
+            "/api/products", headers=self.hdr,
+            json={"sku": "WALLET-REFUND-1", "name_ar": "صنف رد المحفظة", "price_minor": 10000, "cost_minor": 4000, "stock_milli": 10000},
+        ).json()
+        pid = product["product_id"]
+        shift_id = self.client.get("/api/status", headers=self.hdr).json()["active_shift_id"]
+        total_minor = 11500
+        wallet_code = "REFUND-WALLET-1"
+        self.assertEqual(self.client.post(
+            "/api/wallets", headers=self.hdr,
+            json={"code": wallet_code, "initial_balance_minor": total_minor},
+        ).status_code, 200)
+
+        def wallet_sale(idem_key: str):
+            return self.client.post(
+                "/api/checkout", headers={**self.hdr, "Idempotency-Key": idem_key},
+                json={
+                    "user_id": self.owner_id, "shift_id": shift_id,
+                    "items": [{"product_id": pid, "qty_milli": 1000, "unit_price_minor": 10000, "name_ar": "صنف رد المحفظة"}],
+                    "payments": [{"method": "WALLET", "amount_minor": total_minor, "reference": wallet_code}],
+                },
+            )
+
+        sale = wallet_sale("wallet-refund-sale-1")
+        self.assertEqual(sale.status_code, 200, sale.text)
+        self.assertEqual(self.app.state.conn.execute(
+            "SELECT balance_minor FROM wallets WHERE code = ?", (wallet_code,)
+        ).fetchone()["balance_minor"], 0)
+        full_cn = self.client.post("/api/credit-note", headers=self.hdr, json={
+            "orig_invoice_id": sale.json()["id"], "reason": "إرجاع كامل", "user_id": self.owner_id, "shift_id": shift_id,
+        })
+        self.assertEqual(full_cn.status_code, 200, full_cn.text)
+        self.assertEqual(self.app.state.conn.execute(
+            "SELECT balance_minor FROM wallets WHERE code = ?", (wallet_code,)
+        ).fetchone()["balance_minor"], total_minor)
+
+        second_sale = wallet_sale("wallet-refund-sale-2")
+        self.assertEqual(second_sale.status_code, 200, second_sale.text)
+        details = self.client.get(f"/api/invoices/{second_sale.json()['id']}", headers=self.hdr).json()
+        partial = self.client.post("/api/credit-note/partial", headers=self.hdr, json={
+            "orig_invoice_id": second_sale.json()["id"],
+            "return_items": [{"invoice_item_id": details["items"][0]["id"], "qty_milli": 500}],
+            "reason": "إرجاع نصف الكمية", "user_id": self.owner_id, "shift_id": shift_id,
+        })
+        self.assertEqual(partial.status_code, 200, partial.text)
+        self.assertEqual(self.app.state.conn.execute(
+            "SELECT balance_minor FROM wallets WHERE code = ?", (wallet_code,)
+        ).fetchone()["balance_minor"], partial.json()["total_minor"])
+        refund_rows = self.app.state.conn.execute(
+            "SELECT delta_minor, ref_id FROM wallet_txns WHERE wallet_id = (SELECT id FROM wallets WHERE code = ?) AND reason = 'REFUND' ORDER BY created_at, rowid",
+            (wallet_code,),
+        ).fetchall()
+        self.assertEqual([row["delta_minor"] for row in refund_rows], [total_minor, partial.json()["total_minor"]])
+        for row in refund_rows:
+            self.assertEqual(self.app.state.conn.execute(
+                "SELECT COUNT(*) FROM invoices WHERE id = ? AND doc_type = 'CREDIT_NOTE'", (row["ref_id"],)
+            ).fetchone()[0], 1)
 
 if __name__ == "__main__":
     unittest.main()

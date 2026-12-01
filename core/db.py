@@ -143,6 +143,9 @@ CREATE TABLE IF NOT EXISTS shifts (
     expected_card_minor INTEGER,
     expected_instapay_minor INTEGER,
     cash_variance_minor INTEGER,
+    card_variance_minor INTEGER,
+    instapay_variance_minor INTEGER,
+    closed_by_user_id TEXT REFERENCES users(id),
     status TEXT NOT NULL CHECK (status IN ('OPEN', 'CLOSED')) DEFAULT 'OPEN'
 );
 
@@ -181,6 +184,8 @@ CREATE TABLE IF NOT EXISTS invoice_items (
     invoice_id TEXT NOT NULL REFERENCES invoices(id),
     product_id TEXT NOT NULL REFERENCES products(id),
     variant_id TEXT REFERENCES product_variants(id),
+    uom_id TEXT REFERENCES product_uoms(id),
+    uom_factor_milli INTEGER NOT NULL DEFAULT 1000,
     name_ar TEXT NOT NULL,
     qty_milli INTEGER NOT NULL,
     unit_price_minor INTEGER NOT NULL,
@@ -321,6 +326,8 @@ WHEN OLD.status = 'FINALIZED' AND (
     NEW.icv != OLD.icv OR
     NEW.doc_type != OLD.doc_type OR
     NEW.invoice_subtype != OLD.invoice_subtype OR
+    NEW.order_type != OLD.order_type OR
+    NEW.table_no != OLD.table_no OR
     NEW.subtotal_minor != OLD.subtotal_minor OR
     NEW.discount_minor != OLD.discount_minor OR
     NEW.vat_minor != OLD.vat_minor OR
@@ -413,10 +420,11 @@ CREATE TABLE IF NOT EXISTS stock_transfers (
 CREATE TABLE IF NOT EXISTS ecommerce_events (
     id TEXT PRIMARY KEY,
     provider TEXT NOT NULL,
-    external_order_id TEXT UNIQUE NOT NULL,
+    external_order_id TEXT NOT NULL,
     payload_json TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'APPLIED',
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    UNIQUE(provider, external_order_id)
 );
 
 
@@ -427,7 +435,9 @@ CREATE TABLE IF NOT EXISTS bank_reconciliations (
     bank_amount_minor INTEGER NOT NULL,
     bank_fee_minor INTEGER NOT NULL DEFAULT 0,
     matched_journal_id TEXT REFERENCES journal_entries(id),
-    status TEXT NOT NULL DEFAULT 'RECONCILED',
+    matched_amount_minor INTEGER,
+    variance_minor INTEGER,
+    status TEXT NOT NULL DEFAULT 'UNMATCHED',
     created_at TEXT NOT NULL
 );
 
@@ -498,13 +508,15 @@ CREATE TABLE IF NOT EXISTS staff_advances (
 CREATE TABLE IF NOT EXISTS terminal_transactions (
     id TEXT PRIMARY KEY,
     invoice_id TEXT REFERENCES invoices(id),
+    request_key TEXT,
     provider TEXT NOT NULL,
     amount_minor INTEGER NOT NULL,
     rrn TEXT NOT NULL DEFAULT '',
     auth_code TEXT NOT NULL DEFAULT '',
     card_scheme TEXT NOT NULL DEFAULT '',
     masked_pan TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'APPROVED',
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    mode TEXT NOT NULL DEFAULT 'LIVE_TCP',
     created_at TEXT NOT NULL
 );
 
@@ -549,6 +561,11 @@ _ADDITIVE_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("invoices", "table_no", "TEXT NOT NULL DEFAULT ''"),
     ("invoices", "wht_bps", "INTEGER NOT NULL DEFAULT 0"),
     ("invoices", "wht_minor", "INTEGER NOT NULL DEFAULT 0"),
+    ("shifts", "card_variance_minor", "INTEGER"),
+    ("shifts", "instapay_variance_minor", "INTEGER"),
+    ("shifts", "closed_by_user_id", "TEXT"),
+    ("bank_reconciliations", "matched_amount_minor", "INTEGER"),
+    ("bank_reconciliations", "variance_minor", "INTEGER"),
     ("invoices", "idempotency_key", "TEXT"),
     ("terminal_config", "license_token", "TEXT NOT NULL DEFAULT ''"),
     ("terminal_config", "fiscal_lock_date", "TEXT NOT NULL DEFAULT ''"),
@@ -565,6 +582,8 @@ _ADDITIVE_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("terminal_config", "auto_print", "INTEGER NOT NULL DEFAULT 1"),
     ("invoice_items", "returned_qty_milli", "INTEGER NOT NULL DEFAULT 0"),
     ("invoice_items", "discount_minor", "INTEGER NOT NULL DEFAULT 0"),
+    ("invoice_items", "uom_id", "TEXT"),
+    ("invoice_items", "uom_factor_milli", "INTEGER NOT NULL DEFAULT 1000"),
     ("tax_outbox", "authority_ref", "TEXT"),
     ("products", "image_data", "TEXT NOT NULL DEFAULT ''"),
     ("products", "reorder_point_milli", "INTEGER NOT NULL DEFAULT 5000"),
@@ -578,6 +597,8 @@ _ADDITIVE_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("expenses", "vat_minor", "INTEGER NOT NULL DEFAULT 0"),
     ("journal_entries", "is_opening", "INTEGER NOT NULL DEFAULT 0"),
     ("journal_lines", "cost_center", "TEXT NOT NULL DEFAULT 'MAIN'"),
+    ("terminal_transactions", "request_key", "TEXT"),
+    ("terminal_transactions", "mode", "TEXT NOT NULL DEFAULT 'LIVE_TCP'"),
 )
 
 
@@ -603,11 +624,54 @@ def open_database(path: str | os.PathLike[str] = ":memory:") -> sqlite3.Connecti
     return conn
 
 
+def _migrate_ecommerce_event_tenant_scope(conn: sqlite3.Connection) -> None:
+    """Replace the legacy global order-ID uniqueness with provider-scoped idempotency."""
+    legacy_global_unique = False
+    for index in conn.execute("PRAGMA index_list(ecommerce_events)").fetchall():
+        if not int(index["unique"]):
+            continue
+        index_name = str(index["name"]).replace('"', '""')
+        columns = [
+            str(row["name"])
+            for row in conn.execute(f'PRAGMA index_info("{index_name}")').fetchall()
+        ]
+        if columns == ["external_order_id"]:
+            legacy_global_unique = True
+            break
+    if not legacy_global_unique:
+        return
+    conn.execute("DROP TABLE IF EXISTS ecommerce_events_provider_scope")
+    conn.execute(
+        """
+        CREATE TABLE ecommerce_events_provider_scope (
+            id TEXT PRIMARY KEY,
+            provider TEXT NOT NULL,
+            external_order_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'APPLIED',
+            created_at TEXT NOT NULL,
+            UNIQUE(provider, external_order_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO ecommerce_events_provider_scope
+            (id, provider, external_order_id, payload_json, status, created_at)
+        SELECT id, provider, external_order_id, payload_json, status, created_at
+        FROM ecommerce_events ORDER BY created_at, id
+        """
+    )
+    conn.execute("DROP TABLE ecommerce_events")
+    conn.execute("ALTER TABLE ecommerce_events_provider_scope RENAME TO ecommerce_events")
+
+
 def run_migrations(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_SQL)
     # Additive column migrations for existing pre-v6 SQLite files
     table_cols: dict[str, set[str]] = {}
     with conn:
+        _migrate_ecommerce_event_tenant_scope(conn)
         for table, column, definition in _ADDITIVE_MIGRATIONS:
             cols = table_cols.get(table)
             if cols is None:
@@ -619,6 +683,14 @@ def run_migrations(conn: sqlite3.Connection) -> None:
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_idempotency_key "
             "ON invoices(idempotency_key) WHERE idempotency_key IS NOT NULL"
+        )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_terminal_transactions_request_key "
+            "ON terminal_transactions(request_key) WHERE request_key IS NOT NULL"
+        )
+        conn.execute(
+            "UPDATE bank_reconciliations SET status = 'UNMATCHED' "
+            "WHERE matched_journal_id IS NULL AND status = 'RECONCILED'"
         )
 
 

@@ -5,6 +5,7 @@ import os
 import sqlite3
 import time
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -136,7 +137,9 @@ class RazdV31HardeningTests(unittest.TestCase):
             conn.close()
 
     def test_06_local_api_health_security_headers_and_pin_rate_limit(self):
-        local = TestClient(create_local_app(":memory:"))
+        local_app = create_local_app(":memory:")
+        local = TestClient(local_app, client=("198.51.100.10", 50000))
+        other_ip = TestClient(local_app, client=("198.51.100.11", 50000))
         health = local.get("/api/health")
         self.assertEqual(health.status_code, 200)
         body = health.json()
@@ -155,9 +158,24 @@ class RazdV31HardeningTests(unittest.TestCase):
             self.assertEqual(r.status_code, 401)
         r6 = local.post("/api/auth/login", json={"pin": "0000"})
         self.assertEqual(r6.status_code, 429)
+        # Pin buckets apply across IPs, while a clean IP can still attempt another PIN.
+        self.assertEqual(other_ip.post("/api/auth/login", json={"pin": "0000"}).status_code, 429)
+        self.assertEqual(other_ip.post("/api/auth/login", json={"pin": "0001"}).status_code, 401)
+        self.assertEqual(other_ip.post("/api/auth/login", json={"pin": "8520"}).status_code, 200)
+        # A successful login from another IP must not clear the first IP's failures.
+        self.assertEqual(local.post("/api/auth/login", json={"pin": "0001"}).status_code, 429)
 
     def test_07_cloud_api_health_and_sync_summary(self):
-        cloud = TestClient(create_cloud_app(":memory:", admin_key="test-admin"))
+        tenant_token = "sync-token-for-summary-tenant"
+        with patch.dict(
+            os.environ,
+            {
+                "RAZD_ENV": "development",
+                "CLOUD_TENANT_SYNC_TOKENS": '{"t-summary":"sync-token-for-summary-tenant"}',
+            },
+        ):
+            cloud = TestClient(create_cloud_app(":memory:", admin_key="test-admin"))
+        tenant_headers = {"X-Tenant-Id": "t-summary", "X-Sync-Token": tenant_token}
         health = cloud.get("/v1/health")
         self.assertEqual(health.status_code, 200)
         hbody = health.json()
@@ -165,7 +183,7 @@ class RazdV31HardeningTests(unittest.TestCase):
 
         push = cloud.post(
             "/v1/sync/push",
-            headers={"X-Tenant-Id": "t-summary"},
+            headers=tenant_headers,
             json={
                 "terminal_id": "POS-01",
                 "branch_name": "فرع الرياض",
@@ -179,7 +197,7 @@ class RazdV31HardeningTests(unittest.TestCase):
         self.assertEqual(push.status_code, 200)
         self.assertEqual(push.json()["inserted"], 2)
 
-        summary = cloud.get("/v1/sync/summary", headers={"X-Tenant-Id": "t-summary"})
+        summary = cloud.get("/v1/sync/summary", headers=tenant_headers)
         self.assertEqual(summary.status_code, 200)
         sbody = summary.json()
         self.assertIsInstance(sbody, dict)

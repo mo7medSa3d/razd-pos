@@ -8,6 +8,7 @@ import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
@@ -73,10 +74,12 @@ class RazdPosProVerificationTests(unittest.TestCase):
     def test_02_weighted_barcode_imei_and_zero_qty_rejection(self):
         conn, _, _ = _setup_configured_db("EGY")
         upsert_product(conn, sku="10042", name_ar="جبنة رومي", price_minor=8000, is_weighted=True)
-        scan = resolve_barcode(conn, "2010042012507")
+        scan = resolve_barcode(conn, "2010042012501")
         self.assertEqual(scan.qty_milli, 1250)
+        with self.assertRaisesRegex(CatalogError, "INVALID_BARCODE_CHECKSUM"):
+            resolve_barcode(conn, "2010042012507")
         with self.assertRaisesRegex(CatalogError, "INVALID_QUANTITY"):
-            resolve_barcode(conn, "2010042000000")
+            resolve_barcode(conn, "2010042000003")
         p_phone = upsert_product(conn, sku="PH-1", name_ar="آيفون", price_minor=400000)
         add_variant(conn, product_id=p_phone, label="أسود", price_minor=400000, serial_imei="356938035643809")
         self.assertEqual(resolve_barcode(conn, "356938035643809").serial_imei, "356938035643809")
@@ -89,10 +92,12 @@ class RazdPosProVerificationTests(unittest.TestCase):
             SaleRequest(uid, sid, [CartItem(pid, 1000, 10000, "قهوة")], [TenderPayment("CASH", 6500), TenderPayment("CARD_MADA", 5000)]),
         )
         self.assertEqual((inv1.icv, inv1.vat_minor, inv1.total_minor, inv1.cogs_minor), (1, 1500, 11500, 6000))
-        inv2 = finalize_sale(conn, SaleRequest(uid, sid, [CartItem(pid, 1000, 2000, "قهوة")], [TenderPayment("INSTAPAY", 2300)]))
+        inv2 = finalize_sale(conn, SaleRequest(uid, sid, [CartItem(pid, 1000, 10000, "قهوة")], [TenderPayment("INSTAPAY", 11500)]))
         self.assertEqual((inv2.icv, inv2.prev_hash), (2, inv1.hash))
         with self.assertRaisesRegex(CheckoutError, "TENDER_MISMATCH"):
-            finalize_sale(conn, SaleRequest(uid, sid, [CartItem(pid, 1000, 1000, "قهوة")], [TenderPayment("CASH", 1000)]))
+            finalize_sale(conn, SaleRequest(uid, sid, [CartItem(pid, 1000, 10000, "قهوة")], [TenderPayment("CASH", 1000)]))
+        with self.assertRaisesRegex(CheckoutError, "PRICE_CHANGED"):
+            finalize_sale(conn, SaleRequest(uid, sid, [CartItem(pid, 1000, 1000, "قهوة")], [TenderPayment("CASH", 1150)]))
         cn = issue_credit_note(conn, orig_invoice_id=inv1.id, reason="إرجاع عميل", user_id=uid, shift_id=sid)
         self.assertEqual((cn.icv, cn.doc_type, cn.prev_hash), (3, "CREDIT_NOTE", inv2.hash))
         self.assertEqual(conn.execute("SELECT stock_milli FROM products WHERE id = ?", (pid,)).fetchone()["stock_milli"], 9000)
@@ -188,7 +193,7 @@ class RazdPosProVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(CheckoutError, "CREDIT_LIMIT_EXCEEDED"):
             finalize_sale(
                 conn,
-                SaleRequest(uid, sid, [CartItem(pid, 1000, 5000, "عطر")], [TenderPayment("CREDIT", 5750)], customer_id=cid),
+                SaleRequest(uid, sid, [CartItem(pid, 1000, 10000, "عطر")], [TenderPayment("CREDIT", 11500)], customer_id=cid),
             )
 
         pay_res = record_customer_debt_payment(conn, customer_id=cid, amount_minor=11500, user_id=uid)
@@ -287,15 +292,21 @@ class RazdPosProVerificationTests(unittest.TestCase):
         self.assertEqual(local.post("/api/tax/drain").json()["submitted"], 1)
 
     def test_14_e2e_cloud_sync_idempotency_and_whatsapp_alert(self):
-        cloud = TestClient(create_cloud_app(":memory:"))
+        tenant_token = "sync-token-for-t-1-2026"
+        with patch.dict(
+            os.environ,
+            {"RAZD_ENV": "development", "CLOUD_TENANT_SYNC_TOKENS": json.dumps({"t-1": tenant_token})},
+        ):
+            cloud = TestClient(create_cloud_app(":memory:"))
+        headers = {"X-Tenant-Id": "t-1", "X-Sync-Token": tenant_token}
         body = {
             "terminal_id": "POS-01", "branch_name": "فرع المعادي", "currency": "EGP",
             "owner_phone": "+201000000000",
             "invoices": [{"id": "inv-1", "icv": 1, "total_minor": 11400, "vat_minor": 1400, "created_at": "2026-11-25T10:00:00Z"}],
             "shift_variance_minor": -2000, "shift_total_sales_minor": 185000, "shift_credit_notes_count": 2,
         }
-        r1 = cloud.post("/v1/sync/push", headers={"X-Tenant-Id": "t-1"}, json=body)
-        r2 = cloud.post("/v1/sync/push", headers={"X-Tenant-Id": "t-1"}, json=body)
+        r1 = cloud.post("/v1/sync/push", headers=headers, json=body)
+        r2 = cloud.post("/v1/sync/push", headers=headers, json=body)
         self.assertEqual((r1.status_code, r1.json()["inserted"]), (200, 1))
         self.assertEqual((r2.status_code, r2.json()["inserted"]), (200, 0))
         self.assertIn("-20.00 EGP", r1.json()["alert"])
@@ -320,8 +331,8 @@ class RazdPosProVerificationTests(unittest.TestCase):
         report = close_shift_blind(conn, shift_id=sid, declared_cash_minor=10000)
         self.assertEqual(report.expected_cash_minor, 10000)
         self.assertEqual(report.cash_variance_minor, 0)
-        self.assertEqual(report.expected_credit_minor, 23000)
-        self.assertEqual(report.total_sales_minor, 23000)
+        self.assertEqual(report.expected_credit_minor, 0)
+        self.assertEqual(report.total_sales_minor, 0)
 
     def test_16_negative_money_formatting(self):
         self.assertEqual(_fmt_money(-50), "-0.50")
@@ -360,7 +371,15 @@ class RazdPosProVerificationTests(unittest.TestCase):
         self.assertIsNone(login.json()["active_shift_id"])
         sh = local.post("/api/shift/open", json={"user_id": login.json()["user"]["id"], "opening_cash_minor": 20000})
         self.assertEqual(sh.status_code, 200)
-        closed = local.post("/api/shift/close-blind", json={"shift_id": sh.json()["shift_id"], "declared_cash_minor": 20000})
+        closed = local.post(
+            "/api/shift/close-blind",
+            json={
+                "shift_id": sh.json()["shift_id"],
+                "declared_cash_minor": 20000,
+                "declared_card_minor": 0,
+                "declared_instapay_minor": 0,
+            },
+        )
         self.assertEqual(closed.json()["cash_variance_minor"], 0)
         self.assertGreaterEqual(len(local.get("/api/shifts").json()), 2)
 

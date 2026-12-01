@@ -73,6 +73,7 @@
 
   .order-summary { padding: 12px 16px; border-top: 1px solid var(--border); background: var(--surface-2); }
   .sum-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+  .wallet-pay-summary { color: var(--brand-text); }
   .sum-grand { display: flex; justify-content: space-between; font-size: 21px; font-weight: 800; color: var(--ink); margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border-strong); }
 
   .extras-drawer {
@@ -290,7 +291,7 @@
         <svg width="26" height="26" viewBox="0 0 420 420" fill="none" aria-hidden="true"><g transform="translate(210 210) rotate(-45)" stroke-width="68" stroke-linecap="butt" stroke-linejoin="round"><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#2E67FF"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#00CDCC" transform="rotate(90)"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#2E67FF" transform="rotate(180)"/><path d="M -64 10 L -64 -136 A 64 64 0 0 1 64 -136 L 64 -118" stroke="#00CDCC" transform="rotate(270)"/></g></svg>
         <span class="brand-text">رَزْد</span>
       </div>
-      <button id="btn-sb-toggle" class="sb-toggle" type="button" onclick="toggleSidebar()" aria-label="توسيع أو طي القائمة">⇄</button>
+      <button id="btn-sb-toggle" class="sb-toggle" type="button" onclick="toggleSidebar()" aria-label="توسيع أو طي القائمة" aria-controls="app-sidebar" aria-expanded="false">⇄</button>
     </div>
 
     <div class="sb-cta-wrap">
@@ -405,15 +406,16 @@
       </button>
     </div>
   </aside>
+  <button id="sidebar-backdrop" class="sidebar-backdrop" type="button" aria-label="إغلاق القائمة" aria-hidden="true" onclick="toggleSidebar(true)"></button>
 
   <!-- Main Workspace Column -->
   <div class="app-main">
     <header class="app-topbar">
       <div class="topbar-start">
-        <button class="hdr-btn mobile-only" type="button" onclick="toggleSidebar()" aria-label="القائمة"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+        <button id="btn-mobile-nav" class="hdr-btn mobile-only" type="button" onclick="toggleSidebar()" aria-label="فتح القائمة" aria-controls="app-sidebar" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
         <span id="page-crumb" class="topbar-crumb">نقطة البيع</span>
-        <span id="pill-mode" class="pill"><span class="dot"></span>أوفلاين</span>
-        <button id="offline-q-pill" class="offline-pill num" type="button" onclick="flushOfflineQueue()" title="مزامنة الفواتير المعلقة الآن">معلق: <span id="offline-q-cnt">0</span></button>
+        <span id="pill-mode" class="pill local-state" title="يعمل النظام على قاعدة بيانات محلية؛ المزامنة تحتاج اتصالاً بالإنترنت." aria-label="نقطة بيع محلية"><span class="dot"></span>محلي</span>
+        <button id="offline-q-pill" class="offline-pill num" type="button" onclick="flushOfflineQueue()" title="فواتير بانتظار المزامنة؛ انقر لإعادة المحاولة" aria-label="فواتير بانتظار المزامنة: 0">مزامنة: <span id="offline-q-cnt">0</span></button>
       </div>
       <div class="hdr-right">
         <button id="pill-shift" class="pill action" type="button" onclick="handleShiftPillClick()" title="حالة الوردية"><span class="dot"></span>وردية</button>
@@ -456,6 +458,8 @@
         <div class="sum-row"><span>المجموع الفرعي</span><strong id="t-sub" class="num">0.00</strong></div>
         <div class="sum-row"><span>الضريبة</span><strong id="t-vat" class="num">0.00</strong></div>
         <div class="sum-grand"><span>الإجمالي</span><span id="t-grand" class="num">0.00</span></div>
+        <div id="wallet-pay-summary" class="sum-row wallet-pay-summary hidden"><span>مدفوع من المحفظة</span><strong id="wallet-pay-amount" class="num">0.00</strong></div>
+        <div id="wallet-due-summary" class="sum-row hidden"><span>المتبقي نقداً / بطاقة</span><strong id="wallet-pay-due" class="num">0.00</strong></div>
       </div>
 
       <div id="extras-drawer" class="extras-drawer">
@@ -477,7 +481,7 @@
         <div class="pos-power-row">
           <input id="pos-wallet-code" class="flex-1" placeholder="كود المحفظة / بطاقة الهدية">
           <input id="pos-wallet-amount" class="mw-100" type="number" step="0.01" placeholder="المبلغ">
-          <button id="btn-redeem-wallet" class="btn btn-neutral btn-sm" onclick="redeemPosWallet()">خصم محفظة</button>
+          <button id="btn-redeem-wallet" class="btn btn-neutral btn-sm" onclick="redeemPosWallet()">استخدام محفظة</button>
         </div>
         <div id="b2b-box" class="row">
           <input id="b2b-name" placeholder="اسم المنشأة المشتري">
@@ -536,9 +540,17 @@
     <!-- Product Catalog Pane -->
     <main class="catalog-pane">
       <div class="search-bar-wrap">
-        <input id="barcode-input" placeholder="ابحث بالاسم أو امسح الباركود / IMEI... ( / للبحث · F2 نقدي · F9 مدى )" oninput="filterProducts()" autofocus>
-        <button id="btn-cam-pos" class="btn btn-neutral btn-sm" type="button" onclick="openCameraScanner('pos')">كاميرا</button>
-        <button class="btn btn-neutral btn-sm" onclick="document.getElementById('barcode-input').value='';renderProducts();document.getElementById('barcode-input').focus();">مسح</button>
+        <input id="barcode-input" type="search" aria-label="البحث عن منتج أو مسح باركود" placeholder="ابحث بالاسم أو امسح الباركود / IMEI" oninput="filterProducts()" autocomplete="off" autofocus>
+        <button id="btn-cam-pos" class="btn btn-neutral btn-sm" type="button" onclick="openCameraScanner('pos')" aria-label="فتح ماسح الكاميرا">كاميرا</button>
+        <button id="btn-clear-search" class="btn btn-neutral btn-sm" type="button" onclick="document.getElementById('barcode-input').value='';renderProducts();document.getElementById('barcode-input').focus();" aria-label="مسح البحث">مسح</button>
+      </div>
+      <div class="pos-shortcuts" aria-label="اختصارات لوحة المفاتيح">
+        <span id="pos-shortcut-title">اختصارات:</span>
+        <span class="kbd-chip"><kbd>/</kbd><span id="pos-shortcut-search">بحث</span></span>
+        <span class="kbd-chip"><kbd>F2</kbd><span id="pos-shortcut-cash">نقدي</span></span>
+        <span class="kbd-chip"><kbd>F4</kbd><span id="pos-shortcut-discount">خصم</span></span>
+        <span class="kbd-chip"><kbd>F9</kbd><span id="pos-shortcut-card">بطاقة</span></span>
+        <span class="kbd-chip"><kbd>Esc</kbd><span id="pos-shortcut-close">إغلاق</span></span>
       </div>
       <div id="cat-bar" class="cat-strip"></div>
       <div id="products-grid" class="products-grid"></div>
@@ -1050,9 +1062,11 @@
           <div class="row-wrap items-end">
             <input id="bank-rec-date" class="inp mw-140" type="date">
             <input id="bank-rec-ref" class="inp flex-1" placeholder="المرجع البنكي">
-            <input id="bank-rec-amount" class="inp mw-110" type="number" step="0.01" placeholder="مبلغ الكشف">
+            <input id="bank-rec-amount" class="inp mw-110" type="number" step="0.01" placeholder="صافي مبلغ الكشف">
             <input id="bank-rec-fee" class="inp mw-100" type="number" step="0.01" value="0" placeholder="عمولة البنك">
-            <button class="btn btn-sm" onclick="submitBankReconcile()">تسوية البنك</button>
+            <select id="bank-rec-journal" class="inp flex-1"><option value="">بدون مطابقة (غير مسوّى)</option></select>
+            <button class="btn btn-neutral btn-sm" type="button" onclick="loadBankReconcileCandidates()">تحديث القيود</button>
+            <button class="btn btn-sm" onclick="submitBankReconcile()">مطابقة / تسجيل</button>
           </div>
           <div class="row between mt-2">
             <span class="text-sm text-muted">تقرير ضريبة الخصم والتحصيل (مصر — نموذج 41)</span>
@@ -1510,7 +1524,9 @@
 
 <div id="modal-shift" class="modal-bg"><div class="modal" role="dialog" aria-modal="true">
   <h2>إقفال الوردية (أعمى)</h2>
-  <input id="sh-cash" type="number" step="0.01" placeholder="النقدية المعدودة بالدرج">
+  <input id="sh-cash" type="number" step="0.01" min="0" placeholder="النقدية المعدودة بالدرج">
+  <input id="sh-card" type="number" step="0.01" min="0" placeholder="إجمالي البطاقة / مدى المعدود">
+  <input id="sh-instapay" type="number" step="0.01" min="0" placeholder="إجمالي InstaPay والمحافظ المعدود">
   <div class="row"><button class="btn btn-danger-solid flex-1" onclick="submitBlindClose()">تأكيد الإقفال</button><button class="btn btn-neutral" onclick="closeModals()">إلغاء</button></div>
 </div></div>
 
@@ -1649,11 +1665,12 @@ const S = {
   userPermissions: null, userMaxDiscBps: 10000,
   products: [], customers: [], suppliers: [], cart: [], cat: '', subtype: 'B2C',
   activeCoupon: null, selectedLine: -1, npMode: 'qty', npBuffer: '',
-  checkoutBusy: false, checkoutIdemKey: null
+  checkoutBusy: false, checkoutIdemKey: null, pendingEcrPayment: null, pendingWallet: null
 };
 let activeStocktakeId = null, activePartialInvId = null, quickImagePid = null;
 
 const COUNTRY_AR = { KSA: 'السعودية', EGY: 'مصر' };
+const COUNTRY_EN = { KSA: 'Saudi Arabia', EGY: 'Egypt' };
 const TAX_AR = { SUBMITTED: 'مرفوعة', PENDING: 'معلّقة', FAILED: 'فشل' };
 const ROLE_AR = { OWNER: 'مالك', MANAGER: 'مشرف', CASHIER: 'كاشير' };
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1665,6 +1682,13 @@ const ERR_AR = {
   INVALID_SERIAL_QUANTITY: 'الصنف التسلسلي (IMEI) يُباع بوحدة واحدة فقط.',
   SERIAL_ALREADY_SOLD: 'هذا الرقم التسلسلي (IMEI) تم بيعه مسبقاً.',
   MANAGER_OVERRIDE_REQUIRED: 'هذا الإجراء يتطلب موافقة المشرف برمز PIN.',
+  ECR_NOT_CONFIGURED: 'ماكينة/جسر الدفع غير مهيأ للإنتاج؛ لم تُرسل عملية دفع.',
+  ECR_RESULT_UNKNOWN_CHECK_TERMINAL: 'نتيجة الجهاز غير محسومة؛ تحقق من الجهاز ولا تعاود تمرير البطاقة.',
+  WALLET_NOT_FOUND: 'المحفظة غير موجودة أو غير مفعلة.',
+  WALLET_CODE_REQUIRED: 'أدخل كود المحفظة.',
+  INSUFFICIENT_WALLET_BALANCE: 'رصيد المحفظة غير كافٍ؛ لم تُصدر الفاتورة ولم يُخصم الرصيد.',
+  TERMINAL_AMOUNT_MISMATCH: 'مبلغ موافقة الجهاز لا يطابق مبلغ البطاقة في الفاتورة.',
+  TERMINAL_TRANSACTION_ALREADY_LINKED: 'عملية البطاقة مرتبطة بفاتورة سابقة.'
 };
 const errMsg = (d, fb) => (typeof d === 'string' && d.trim()) ? (ERR_AR[d.trim()] || d) : fb;
 const newIdemKey = () => (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
@@ -1674,7 +1698,62 @@ function setCheckoutBusy(busy) {
   S.checkoutBusy = busy;
   document.querySelectorAll('.pay-bar button, #btn-split-submit').forEach(b => { b.disabled = busy; });
 }
-function touchCart() { S.checkoutIdemKey = null; renderCart(); }
+function cloneCheckoutValue(value) { return value == null ? value : JSON.parse(JSON.stringify(value)); }
+function captureCheckoutSnapshot() {
+  return {
+    cart: cloneCheckoutValue(S.cart), activeCoupon: cloneCheckoutValue(S.activeCoupon),
+    pendingWallet: cloneCheckoutValue(S.pendingWallet), subtype: S.subtype,
+    discount: document.getElementById('cart-discount')?.value || '',
+    redeem: document.getElementById('cart-redeem')?.value || '',
+    coupon: document.getElementById('cart-coupon')?.value || '',
+    customer: document.getElementById('cart-customer')?.value || '',
+    priceList: document.getElementById('pos-price-list')?.value || '',
+    orderType: document.getElementById('pos-order-type')?.value || 'TAKEAWAY',
+    tableNo: document.getElementById('pos-table-no')?.value || '',
+    buyerName: document.getElementById('b2b-name')?.value || '',
+    buyerVat: document.getElementById('b2b-vat')?.value || '',
+  };
+}
+function restoreCheckoutSnapshot(snap) {
+  if (!snap) return;
+  S.cart = cloneCheckoutValue(snap.cart || []);
+  S.activeCoupon = cloneCheckoutValue(snap.activeCoupon || null);
+  S.pendingWallet = cloneCheckoutValue(snap.pendingWallet || null);
+  S.subtype = snap.subtype || 'B2C';
+  const values = {
+    'cart-discount': snap.discount, 'cart-redeem': snap.redeem, 'cart-coupon': snap.coupon,
+    'cart-customer': snap.customer, 'pos-price-list': snap.priceList,
+    'pos-order-type': snap.orderType || 'TAKEAWAY', 'pos-table-no': snap.tableNo || '',
+    'b2b-name': snap.buyerName, 'b2b-vat': snap.buyerVat,
+  };
+  Object.entries(values).forEach(([id, value]) => { const el = document.getElementById(id); if (el && value != null) el.value = value; });
+}
+function persistPendingEcrPayment() {
+  try {
+    if (S.pendingEcrPayment) sessionStorage.setItem('razd_pending_ecr_payment', JSON.stringify(S.pendingEcrPayment));
+    else sessionStorage.removeItem('razd_pending_ecr_payment');
+  } catch (_) {}
+}
+function restorePendingEcrPayment() {
+  try {
+    const pending = JSON.parse(sessionStorage.getItem('razd_pending_ecr_payment') || 'null');
+    if (!pending || !pending.requestKey || !pending.snapshot || !Number.isFinite(Number(pending.amountMinor))) return;
+    S.pendingEcrPayment = pending;
+    S.checkoutIdemKey = pending.requestKey;
+    restoreCheckoutSnapshot(pending.snapshot);
+  } catch (_) {}
+}
+function touchCart() {
+  if (S.pendingEcrPayment) {
+    restoreCheckoutSnapshot(S.pendingEcrPayment.snapshot);
+    S.checkoutIdemKey = S.pendingEcrPayment.requestKey;
+    renderCart();
+    toast('تمت الموافقة على البطاقة؛ أكمل الفاتورة المعتمدة أولاً ولا تعدّلها.');
+    return;
+  }
+  S.checkoutIdemKey = null;
+  renderCart();
+}
 
 function pulseActionFeedback(kind) {
   const sel = kind === 'sale'
@@ -1764,34 +1843,101 @@ document.addEventListener('click', (e) => {
   if (wrap && !wrap.contains(e.target)) toggleHdrMenu(false);
 });
 function setSubtype(val) {
+  if (S.pendingEcrPayment) {
+    restoreCheckoutSnapshot(S.pendingEcrPayment.snapshot);
+    S.checkoutIdemKey = S.pendingEcrPayment.requestKey;
+    return toast('لا يمكن تعديل نوع الفاتورة بعد موافقة البطاقة؛ أكمل العملية المعتمدة أولاً.');
+  }
   S.subtype = val; S.checkoutIdemKey = null;
   document.getElementById('btn-b2c').classList.toggle('active', val === 'B2C');
   document.getElementById('btn-b2b').classList.toggle('active', val === 'B2B');
   document.getElementById('b2b-box').style.display = val === 'B2B' ? 'flex' : 'none';
   if (val === 'B2B') document.getElementById('extras-drawer').classList.add('open');
 }
+function syncSidebarControls() {
+  const sb = document.getElementById('app-sidebar');
+  if (!sb) return;
+  const collapsed = sb.classList.contains('collapsed');
+  const mobile = window.innerWidth <= 1024;
+  const mobileOpen = mobile && !collapsed;
+  const backdrop = document.getElementById('sidebar-backdrop');
+  document.body.classList.toggle('sidebar-open', mobileOpen);
+  if (backdrop) {
+    backdrop.classList.toggle('open', mobileOpen);
+    backdrop.setAttribute('aria-hidden', String(!mobileOpen));
+  }
+  document.querySelectorAll('[aria-controls="app-sidebar"]').forEach(button => {
+    button.setAttribute('aria-expanded', String(!collapsed));
+  });
+  const mobileButton = document.getElementById('btn-mobile-nav');
+  if (mobileButton) {
+    const isEnglish = document.documentElement.lang === 'en';
+    mobileButton.setAttribute('aria-label', mobileOpen
+      ? (isEnglish ? 'Close navigation' : 'إغلاق القائمة')
+      : (isEnglish ? 'Open navigation' : 'فتح القائمة'));
+  }
+}
 function toggleSidebar(forceCollapsed) {
   const sb = document.getElementById('app-sidebar');
   if (!sb) return;
   const next = typeof forceCollapsed === 'boolean' ? forceCollapsed : !sb.classList.contains('collapsed');
   sb.classList.toggle('collapsed', next);
+  syncSidebarControls();
+}
+function findSidebarNavButton(tabId, subGroup, subName) {
+  const candidates = Array.from(document.querySelectorAll('#app-sidebar .tab-btn')).filter(button =>
+    (button.getAttribute('onclick') || '').includes(`openNav('${tabId}'`)
+  );
+  if (!candidates.length) return null;
+  const aliases = { rep: { tb: 'vat', comm: 'payroll' }, set: { comm6: 'coupons' } };
+  const effectiveSubName = aliases[subGroup]?.[subName] || subName;
+  if (subGroup && effectiveSubName) {
+    const exact = candidates.find(button => (button.getAttribute('onclick') || '').includes(`'${subGroup}', '${effectiveSubName}'`));
+    if (exact) return exact;
+  }
+  return candidates[0];
+}
+function setSubButtonGroupActive(groupEl, activeButton) {
+  if (!groupEl) return;
+  groupEl.querySelectorAll('.sub-btn').forEach(button => {
+    const active = button === activeButton;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+function syncSubNavigation(tabId, group, name) {
+  const view = document.getElementById(`tab-${tabId}`);
+  if (!view || !group || !name) return;
+  view.querySelectorAll('.sub-tabs').forEach(groupEl => {
+    const activeButton = Array.from(groupEl.querySelectorAll('.sub-btn')).find(button =>
+      (button.getAttribute('onclick') || '').includes(`switchSub('${group}', '${name}'`)
+    ) || null;
+    setSubButtonGroupActive(groupEl, activeButton);
+  });
 }
 function openNav(tabId, subGroup, subName, btn, title) {
-  switchTab(tabId, btn);
+  const activeNavButton = btn || findSidebarNavButton(tabId, subGroup, subName);
+  switchTab(tabId, activeNavButton);
   if (subGroup && subName) {
     document.querySelectorAll(`[id^="${subGroup}-"]`).forEach(el => {
       if (el.classList.contains('sub-view')) el.classList.remove('active');
     });
     const target = document.getElementById(`${subGroup}-${subName}`);
     if (target) target.classList.add('active');
+    syncSubNavigation(tabId, subGroup, subName);
     if (subGroup === 'ord') {
       document.querySelector('#tab-invoices .filter-pills')?.classList.toggle('hidden', subName !== 'list');
       document.getElementById('inv-search')?.classList.toggle('hidden', subName !== 'list');
     }
   }
   const crumb = document.getElementById('page-crumb');
-  if (crumb && title) crumb.textContent = title;
-  // Auto-collapse sidebar to sleek icon rail in POS mode unless user opted to keep it open
+  const activeSubLabel = document.querySelector(`#tab-${tabId} .sub-tabs .sub-btn.active`)?.textContent.trim();
+  const activeNavLabel = activeNavButton?.querySelector('.sb-lbl')?.textContent.trim();
+  const crumbLabel = document.documentElement.lang === 'en'
+    ? (activeSubLabel || activeNavLabel || title)
+    : (title || activeSubLabel || activeNavLabel);
+  if (crumb && crumbLabel) crumb.textContent = crumbLabel;
+  // Keep the register spacious while leaving back-office navigation expanded by default.
   if (window.innerWidth > 1024) {
     const autoCollapse = localStorage.getItem('razd_sb_auto') !== '0';
     toggleSidebar(tabId === 'pos' && autoCollapse);
@@ -1812,9 +1958,10 @@ function switchTab(id, btn) {
 }
 function switchSub(group, name, btn) {
   document.querySelectorAll(`[id^="${group}-"]`).forEach(el => { if (el.classList.contains('sub-view')) el.classList.remove('active'); });
-  if (btn && btn.parentElement) btn.parentElement.querySelectorAll('.sub-btn').forEach(b => b.classList.remove('active'));
   document.getElementById(`${group}-${name}`).classList.add('active');
-  if (btn) btn.classList.add('active');
+  setSubButtonGroupActive(btn?.closest('.sub-tabs'), btn);
+  const crumb = document.getElementById('page-crumb');
+  if (crumb && btn) crumb.textContent = btn.textContent.trim();
   if (group === 'ord') {
     document.querySelector('#tab-invoices .filter-pills')?.classList.toggle('hidden', name !== 'list');
     document.getElementById('inv-search')?.classList.toggle('hidden', name !== 'list');
@@ -1828,7 +1975,13 @@ async function boot() {
     S.config = st.config;
     if (!S.userId) { S.userId = st.active_user_id; S.userName = st.active_user_name; S.userRole = st.active_user_role; }
     S.shiftId = st.active_shift_id;
-    document.getElementById('pill-mode').innerHTML = `<span class="dot"></span>${esc(COUNTRY_AR[st.config.country] || st.config.country)} · أوفلاين`;
+    const modePill = document.getElementById('pill-mode');
+    const isEnglish = document.documentElement.lang === 'en';
+    const countryMap = isEnglish ? COUNTRY_EN : COUNTRY_AR;
+    const countryLabel = countryMap[st.config.country] || st.config.country;
+    const localLabel = isEnglish ? 'Local' : 'محلي';
+    modePill.innerHTML = `<span class="dot"></span>${esc(countryLabel)} · ${localLabel}`;
+    modePill.setAttribute('aria-label', `${countryLabel} · ${isEnglish ? 'Local POS' : 'نقطة بيع محلية'}`);
     const taxPill = document.getElementById('pill-tax');
     const taxPending = st.tax_pending || 0;
     taxPill.textContent = `ضرائب: ${taxPending}`;
@@ -1992,7 +2145,8 @@ function getAvailableStockMilli(pid, variantId = null, excludeLineIdx = -1) {
   let usedProd = 0, usedVar = 0;
   S.cart.forEach((c, idx) => {
     if (idx === excludeLineIdx) return;
-    if (c.product_id === pid) usedProd += (c.qty_milli || 0);
+    const consumedMilli = Math.ceil((Number(c.qty_milli || 0) * Number(c.uom_factor_milli || 1000)) / 1000);
+    if (c.product_id === pid) usedProd += consumedMilli;
     if (variantId && c.variant_id === variantId) usedVar += (c.qty_milli || 0);
   });
   const prodRem = Math.max(0, Number(p.stock_milli || 0) - usedProd);
@@ -2003,7 +2157,14 @@ function getAvailableStockMilli(pid, variantId = null, excludeLineIdx = -1) {
   return Math.min(prodRem, Math.max(0, Number(v.stock_milli || 0) - usedVar));
 }
 
+function getAvailableSaleStockMilli(line, excludeLineIdx = -1) {
+  const factor = Number(line?.uom_factor_milli || 1000);
+  const baseAvail = getAvailableStockMilli(line.product_id, line.variant_id || null, excludeLineIdx);
+  return factor > 0 ? Math.floor(baseAvail * 1000 / factor) : 0;
+}
+
 function addProductById(pid, qtyMilli = 1000, variant = null) {
+  if (S.pendingEcrPayment) return toast('أكمل الفاتورة المرتبطة بالبطاقة المعتمدة أولاً.');
   const p = S.products.find(x => x.id === pid);
   if (!p) return;
   if (Number(p.stock_milli || 0) <= 0) {
@@ -2026,13 +2187,14 @@ function addProductById(pid, qtyMilli = 1000, variant = null) {
   const idx = S.cart.findIndex(i => i.product_id === p.id && (i.variant_id || null) === vid);
   if (idx >= 0) { S.cart[idx].qty_milli += qtyMilli; S.selectedLine = idx; }
   else {
-    S.cart.push({ product_id: p.id, variant_id: vid, serial_imei: variant?.serial_imei || null, name_ar: dispName, unit_price_minor: unitPrice, qty_milli: qtyMilli, discount_minor: 0 });
+    S.cart.push({ product_id: p.id, variant_id: vid, serial_imei: variant?.serial_imei || null, uom_id: null, uom_factor_milli: 1000, name_ar: dispName, unit_price_minor: unitPrice, qty_milli: qtyMilli, discount_minor: 0 });
     S.selectedLine = S.cart.length - 1;
   }
   S._flashLineIdx = S.selectedLine;
   S.npBuffer = '';
   playSound('scan');
   touchCart();
+  if (document.getElementById('pos-price-list')?.value) onPriceListChange(true);
   focusBarcodeInput();
 }
 
@@ -2045,6 +2207,11 @@ function renderCustomerSelect() {
 }
 
 function onCartCustomerChange() {
+  if (S.pendingEcrPayment) {
+    restoreCheckoutSnapshot(S.pendingEcrPayment.snapshot);
+    S.checkoutIdemKey = S.pendingEcrPayment.requestKey;
+    return toast('لا يمكن تغيير العميل بعد موافقة البطاقة؛ أكمل العملية المعتمدة أولاً.');
+  }
   const cid = document.getElementById('cart-customer')?.value || '';
   const cust = S.customers.find(c => c.id === cid);
   if (cust && cust.vat_number) {
@@ -2093,8 +2260,9 @@ function calcTotals() {
 
 function selectLine(idx) { S.selectedLine = idx; S.npBuffer = ''; renderCart(); }
 function clearCart() {
+  if (S.pendingEcrPayment) return toast('هناك دفعة بطاقة معتمدة لم تُربط بفاتورة بعد؛ أكملها أولاً.');
   S.cart = []; S.selectedLine = -1; S.activeCoupon = null; S.pendingWallet = null; S.npBuffer = '';
-  ['cart-discount', 'cart-redeem', 'cart-coupon', 'pos-wallet-code', 'pos-wallet-amount'].forEach(id => {
+  ['cart-discount', 'cart-redeem', 'cart-coupon', 'pos-wallet-code', 'pos-wallet-amount', 'pos-table-no'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
   const banner = document.getElementById('pos-promo-banner');
@@ -2105,11 +2273,12 @@ function clearCart() {
 
 function stepCartLine(idx, delta, ev) {
   if (ev) ev.stopPropagation();
+  if (S.pendingEcrPayment) return toast('أكمل الفاتورة المرتبطة بالبطاقة المعتمدة أولاً.');
   if (!S.cart[idx]) return;
   S.selectedLine = idx;
   if (delta > 0) {
     const line = S.cart[idx];
-    const avail = getAvailableStockMilli(line.product_id, line.variant_id || null);
+    const avail = getAvailableSaleStockMilli(line, idx);
     if (avail < delta * 1000) {
       playSound('error');
       return toast(`الكمية المتاحة بالمخزون لا تسمح بالزيادة (${line.name_ar}).`, 'err');
@@ -2124,6 +2293,7 @@ function stepCartLine(idx, delta, ev) {
 }
 function removeCartLine(idx, ev) {
   if (ev) ev.stopPropagation();
+  if (S.pendingEcrPayment) return toast('أكمل الفاتورة المرتبطة بالبطاقة المعتمدة أولاً.');
   if (!S.cart[idx]) return;
   S.cart.splice(idx, 1);
   S.npBuffer = '';
@@ -2161,11 +2331,22 @@ function renderCart() {
   document.getElementById('t-sub').textContent = fmt(t.sub - t.lineDisc);
   document.getElementById('t-vat').textContent = fmt(t.vat);
   document.getElementById('t-grand').textContent = `${fmt(t.grand)} ${cur}`;
+  const walletAmount = S.pendingWallet ? Number(S.pendingWallet.amount_minor || 0) : 0;
+  const walletPaid = Math.min(walletAmount, t.grand);
+  const cashDue = Math.max(0, t.grand - walletPaid);
+  const walletSummary = document.getElementById('wallet-pay-summary');
+  const walletDueSummary = document.getElementById('wallet-due-summary');
+  if (walletSummary) walletSummary.classList.toggle('hidden', !(walletAmount > 0));
+  if (walletDueSummary) walletDueSummary.classList.toggle('hidden', !(walletAmount > 0));
+  const walletAmountEl = document.getElementById('wallet-pay-amount');
+  const walletDueEl = document.getElementById('wallet-pay-due');
+  if (walletAmountEl) walletAmountEl.textContent = `${fmt(walletAmount)} ${cur}`;
+  if (walletDueEl) walletDueEl.textContent = `${fmt(cashDue)} ${cur}`;
   const payMainTotal = document.getElementById('pay-main-total');
-  if (payMainTotal) payMainTotal.textContent = `${fmt(t.grand)} ${cur}`;
+  if (payMainTotal) payMainTotal.textContent = `${fmt(cashDue)} ${cur}`;
   const mobCnt = document.getElementById('mob-cart-cnt');
   if (mobCnt) mobCnt.textContent = String(S.cart.reduce((a, c) => a + Math.ceil((c.qty_milli || 0) / 1000), 0));
-  renderQuickCash(t.grand, cur);
+  renderQuickCash(cashDue, cur);
   renderProducts();
 }
 
@@ -2186,10 +2367,14 @@ function renderQuickCash(grandMinor, cur) {
 
 function payCashTender(tenderMinor) {
   if (S.checkoutBusy || !S.cart.length) return;
+  if (S.pendingEcrPayment) return toast('هناك دفعة بطاقة معتمدة قيد الإكمال؛ أكملها أولاً.');
   const grand = calcTotals().grand;
-  const change = Math.max(0, tenderMinor - grand);
+  const walletAmount = Number(S.pendingWallet?.amount_minor || 0);
+  if (walletAmount > grand) return toast('مبلغ المحفظة يتجاوز إجمالي الفاتورة الحالية.');
+  const cashDue = grand - walletAmount;
+  const change = Math.max(0, tenderMinor - cashDue);
   S._pendingChangeMsg = change > 0 ? ` · الباقي للعميل: ${fmt(change)} ${S.config?.currency || ''}` : '';
-  executeCheckout(grand > 0 ? [{ method: 'CASH', amount_minor: grand }] : []);
+  executeCheckout(cashDue > 0 ? [{ method: 'CASH', amount_minor: cashDue }] : []);
 }
 
 /* Odoo Touch Numpad */
@@ -2208,7 +2393,7 @@ function npPress(ch) {
   if (S.npMode === 'qty') {
     if (val > 0) {
       const reqMilli = Math.round(val * 1000);
-      const maxMilli = getAvailableStockMilli(line.product_id, line.variant_id || null, S.selectedLine);
+      const maxMilli = getAvailableSaleStockMilli(line, S.selectedLine);
       if (reqMilli > maxMilli) {
         S.npBuffer = '';
         playSound('error');
@@ -2227,7 +2412,7 @@ function npStep(delta) {
   S.npBuffer = '';
   const line = S.cart[S.selectedLine];
   if (delta > 0) {
-    const avail = getAvailableStockMilli(line.product_id, line.variant_id || null);
+    const avail = getAvailableSaleStockMilli(line, S.selectedLine);
     if (avail < delta * 1000) {
       playSound('error');
       return toast('لا توجد كمية إضافية متوفرة بالمخزون.', 'err');
@@ -2248,8 +2433,11 @@ function npRemoveLine() {
 }
 
 function addResolvedScanToCart(it, qtyMult = 1) {
+  if (S.pendingEcrPayment) { toast('أكمل الفاتورة المرتبطة بالبطاقة المعتمدة أولاً.'); return false; }
   const reqQty = Math.round((it.qty_milli || 1000) * qtyMult);
-  const avail = Math.min(getAvailableStockMilli(it.product_id, it.variant_id || null), Number(it.stock_milli ?? Infinity));
+  const uomFactorMilli = Number(it.uom_factor_milli || 1000);
+  const line = { product_id: it.product_id, variant_id: it.variant_id || null, uom_factor_milli: uomFactorMilli };
+  const avail = Math.min(getAvailableSaleStockMilli(line), Number(it.stock_milli ?? Infinity));
   if (it.serial_imei && S.cart.some(c => c.variant_id === it.variant_id || c.serial_imei === it.serial_imei)) {
     playBeep(false); toast('تم مسح هذا الرقم التسلسلي (IMEI) مسبقاً في الفاتورة.', 'err'); return false;
   }
@@ -2258,10 +2446,12 @@ function addResolvedScanToCart(it, qtyMult = 1) {
     toast(avail <= 0 ? `نفذ المخزون: ${it.name_ar}` : `المتوفر بالمخزون ${(avail/1000).toFixed(avail%1000?2:0)} فقط.`, 'err');
     return false;
   }
-  S.cart.push({ product_id: it.product_id, variant_id: it.variant_id || null, serial_imei: it.serial_imei || null, name_ar: it.name_ar, unit_price_minor: it.unit_price_minor, qty_milli: reqQty, discount_minor: 0 });
+  S.cart.push({ product_id: it.product_id, variant_id: it.variant_id || null, serial_imei: it.serial_imei || null, uom_id: it.uom_id || null, uom_factor_milli: uomFactorMilli, name_ar: it.name_ar, unit_price_minor: it.unit_price_minor, qty_milli: reqQty, discount_minor: 0 });
   S.selectedLine = S.cart.length - 1;
   S._flashLineIdx = S.selectedLine;
-  playSound('scan'); touchCart(); focusBarcodeInput();
+  playSound('scan'); touchCart();
+  if (document.getElementById('pos-price-list')?.value) onPriceListChange(true);
+  focusBarcodeInput();
   return true;
 }
 
@@ -2306,18 +2496,32 @@ document.getElementById('barcode-input').addEventListener('keydown', async e => 
   toast('الباركود غير موجود.');
 });
 
-/* Cashier Keyboard Shortcuts: F2 checkout, / search, Escape close modal */
+/* Cashier shortcuts: / search, F2 cash, F4 discounts, F9 terminal card, Esc close */
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (document.querySelector('.modal-bg.open')) { e.preventDefault(); closeModals(); }
+    if (document.querySelector('.modal-bg.open')) {
+      e.preventDefault();
+      closeModals();
+      return;
+    }
+    const sidebar = document.getElementById('app-sidebar');
+    if (window.innerWidth <= 1024 && sidebar && !sidebar.classList.contains('collapsed')) {
+      e.preventDefault();
+      toggleSidebar(true);
+    }
     return;
   }
   const modalOpen = !!document.querySelector('.modal-bg.open');
   const posActive = document.getElementById('tab-pos')?.classList.contains('active');
-  if (e.key === 'F2') {
-    if (modalOpen || !posActive) return;
+  if (modalOpen || !posActive) return;
+  if (e.key === 'F2' || e.key === 'F9') {
     e.preventDefault();
-    pay('CASH');
+    pay(e.key === 'F2' ? 'CASH' : 'CARD_MADA');
+    return;
+  }
+  if (e.key === 'F4') {
+    e.preventDefault();
+    toggleExtras();
     return;
   }
   const tag = (e.target && e.target.tagName) || '';
@@ -2333,20 +2537,44 @@ document.addEventListener('keydown', e => {
 async function executeCheckout(payments, overridePin = null) {
   if (S.checkoutBusy) return;
   if (!S.shiftId) { document.getElementById('modal-open-shift').classList.add('open'); return toast('افتح وردية أولاً.'); }
+  if (S.pendingEcrPayment) {
+    restoreCheckoutSnapshot(S.pendingEcrPayment.snapshot);
+    S.checkoutIdemKey = S.pendingEcrPayment.requestKey;
+  }
   const buyerName = document.getElementById('b2b-name').value.trim();
   const buyerVat = document.getElementById('b2b-vat').value.trim();
   if (S.subtype === 'B2B' && (!buyerName || !buyerVat)) return toast('أدخل اسم المشتري والرقم الضريبي.');
   if (!S.checkoutIdemKey) S.checkoutIdemKey = newIdemKey();
   const t = calcTotals();
+  const checkoutPayments = payments.slice();
+  const walletAmount = Number(S.pendingWallet?.amount_minor || 0);
+  if (walletAmount < 0 || walletAmount > t.grand) return toast('مبلغ المحفظة غير صالح أو يتجاوز إجمالي الفاتورة.');
+  if (S.pendingEcrPayment) {
+    const expectedCardAmount = t.grand - walletAmount;
+    if (S.pendingEcrPayment.requestKey !== S.checkoutIdemKey || S.pendingEcrPayment.amountMinor !== expectedCardAmount) {
+      return toast('دفعة البطاقة المعتمدة لا تطابق إجمالي الفاتورة؛ لا تحاول إعادة الدفع، اطلب مساعدة المشرف.');
+    }
+  }
+  if (walletAmount > 0) {
+    if (checkoutPayments.some(p => p.method === 'WALLET')) return toast('تم تكرار وسيلة دفع المحفظة.');
+    checkoutPayments.push({ method: 'WALLET', amount_minor: walletAmount, reference: S.pendingWallet.code });
+  }
   const payload = {
-    user_id: S.userId, shift_id: S.shiftId, items: S.cart, payments,
+    user_id: S.userId, shift_id: S.shiftId, items: S.cart, payments: checkoutPayments,
+    price_list_id: document.getElementById('pos-price-list')?.value || null,
     discount_minor: t.disc, customer_id: document.getElementById('cart-customer').value || null,
     redeem_points: t.pts, coupon_code: (document.getElementById('cart-coupon').value || '').trim() || null,
     invoice_subtype: S.subtype,
+    order_type: document.getElementById('pos-order-type')?.value || 'TAKEAWAY',
+    table_no: document.getElementById('pos-table-no')?.value || '',
     buyer_name: S.subtype === 'B2B' ? buyerName : null,
     buyer_vat: S.subtype === 'B2B' ? buyerVat : null,
     override_pin: overridePin || null,
   };
+  if (S.pendingEcrPayment) {
+    S.pendingEcrPayment.checkoutPayload = cloneCheckoutValue(payload);
+    persistPendingEcrPayment();
+  }
   setCheckoutBusy(true);
   try {
     const res = await api('/api/checkout', {
@@ -2356,11 +2584,20 @@ async function executeCheckout(payments, overridePin = null) {
     });
     const d = await readJson(res);
     if (res.status === 0 && d.detail === 'NETWORK_ERROR') {
-      await enqueueOfflineSale({ idemKey: S.checkoutIdemKey, payload, createdAt: new Date().toISOString() });
+      if (S.pendingEcrPayment) {
+        persistPendingEcrPayment();
+        return toast('تمت موافقة ماكينة البطاقة لكن لم يصل تأكيد الفاتورة؛ اترك السلة كما هي وأعد المحاولة، ولا تعاود تمرير البطاقة.', 'err');
+      }
+      if (checkoutPayments.some(p => p.method === 'WALLET')) {
+        return toast('المحفظة تحتاج اتصالاً بالخادم للتحقق والخصم؛ بقيت السلة محفوظة ولم يُخصم الرصيد.', 'err');
+      }
+      const queued = await enqueueOfflineSale({ idemKey: S.checkoutIdemKey, payload, createdAt: new Date().toISOString() });
+      if (!queued) return toast('تعذّر حفظ الفاتورة محلياً؛ بقيت السلة مفتوحة. تحقق من مساحة التخزين وأعد المحاولة.', 'err');
       S.cart = []; S.selectedLine = -1; S.activeCoupon = null; S.checkoutIdemKey = null;
       document.getElementById('cart-discount').value = '';
       document.getElementById('cart-redeem').value = '';
       document.getElementById('cart-coupon').value = '';
+      document.getElementById('pos-table-no').value = '';
       renderCart(); closeModals();
       await refreshOfflineQueueBadge();
       return toast('تم حفظ الفاتورة محلياً (أوفلاين) وستُرفع تلقائياً عند عودة الاتصال.', 'save');
@@ -2369,45 +2606,60 @@ async function executeCheckout(payments, overridePin = null) {
       setCheckoutBusy(false);
       return requestManagerOverride('اعتماد خصم يتجاوز الحد المسموح للكاشير', (pin) => executeCheckout(payments, pin));
     }
-    if (!res.ok) return toast(errMsg(d.detail, 'تعذّر إتمام الفاتورة.'));
+    if (!res.ok) {
+      const message = errMsg(d.detail, 'تعذّر إتمام الفاتورة.');
+      if (S.pendingEcrPayment) return toast(`البطاقة معتمدة لكن الفاتورة لم تُرحّل: ${message} أبقِ السلة كما هي ولا تعاود تمرير البطاقة.`, 'err');
+      return toast(message);
+    }
     if (S.pendingWallet) {
-      const pw = S.pendingWallet; S.pendingWallet = null;
-      await api('/api/wallets/' + encodeURIComponent(pw.code) + '/redeem', {
-        method: 'POST', body: JSON.stringify({ amount_minor: pw.amount_minor, reason: 'POS_REDEEM', ref_id: d.id || '' })
-      });
+      S.pendingWallet = null;
       const wc = document.getElementById('pos-wallet-code'), wa = document.getElementById('pos-wallet-amount');
       if (wc) wc.value = ''; if (wa) wa.value = '';
     }
+    const approvedEcrMode = S.pendingEcrPayment?.mode || '';
+    if (S.pendingEcrPayment) { S.pendingEcrPayment = null; persistPendingEcrPayment(); }
     S.cart = []; S.selectedLine = -1; S.activeCoupon = null; S.checkoutIdemKey = null;
     document.getElementById('cart-discount').value = '';
     document.getElementById('cart-redeem').value = '';
     document.getElementById('cart-coupon').value = '';
+    document.getElementById('pos-table-no').value = '';
     renderCart(); closeModals(); await boot();
     const changeNote = S._pendingChangeMsg || ''; S._pendingChangeMsg = '';
-    toast(`تم إصدار الفاتورة #${d.icv}${changeNote}`);
+    const simulatedNote = approvedEcrMode === 'SIMULATED' ? ' · وضع تجريبي فقط، لم يتم تحصيل مبلغ فعلي' : '';
+    toast(`تم إصدار الفاتورة #${d.icv}${changeNote}${simulatedNote}`);
     showReceipt(d.id);
   } finally {
     setCheckoutBusy(false);
   }
 }
 function pay(method) {
+  if (method === 'CARD_MADA') return triggerEcrTerminalPay();
   if (S.checkoutBusy) return;
+  if (S.pendingEcrPayment) return toast('هناك دفعة ECR معتمدة قيد الإكمال؛ استخدم زر ماكينة ECR لإتمام الفاتورة نفسها.');
   if (!S.cart.length) return toast('السلة فارغة.');
   const grand = calcTotals().grand;
-  executeCheckout(grand > 0 ? [{ method, amount_minor: grand }] : []);
+  const walletAmount = Number(S.pendingWallet?.amount_minor || 0);
+  if (walletAmount > grand) return toast('مبلغ المحفظة يتجاوز إجمالي الفاتورة الحالية.');
+  const due = grand - walletAmount;
+  executeCheckout(due > 0 ? [{ method, amount_minor: due }] : []);
 }
 function openSplitPayModal() {
   if (S.checkoutBusy) return;
+  if (S.pendingEcrPayment) return toast('هناك دفعة ECR معتمدة قيد الإكمال؛ استخدم زر ماكينة ECR أولاً.');
   if (!S.cart.length) return toast('السلة فارغة.');
   const t = calcTotals();
-  document.getElementById('sp-total').textContent = `${fmt(t.grand)} ${S.config ? S.config.currency : ''}`;
-  document.getElementById('sp-cash').value = (t.grand / 100).toFixed(2);
+  const walletAmount = Number(S.pendingWallet?.amount_minor || 0);
+  if (walletAmount > t.grand) return toast('مبلغ المحفظة يتجاوز إجمالي الفاتورة الحالية.');
+  const due = t.grand - walletAmount;
+  document.getElementById('sp-total').textContent = `${fmt(due)} ${S.config ? S.config.currency : ''}`;
+  document.getElementById('sp-cash').value = (due / 100).toFixed(2);
   document.getElementById('sp-other').value = '0';
   updateSplitCalc(); document.getElementById('modal-split').classList.add('open');
 }
 function updateSplitCalc() {
-  const t = calcTotals();
-  const diff = (Math.round(parseFloat(document.getElementById('sp-cash').value||'0')*100) + Math.round(parseFloat(document.getElementById('sp-other').value||'0')*100)) - t.grand;
+  const grand = calcTotals().grand;
+  const due = Math.max(0, grand - Number(S.pendingWallet?.amount_minor || 0));
+  const diff = (Math.round(parseFloat(document.getElementById('sp-cash').value||'0')*100) + Math.round(parseFloat(document.getElementById('sp-other').value||'0')*100)) - due;
   const el = document.getElementById('sp-change');
   const cur = S.config ? S.config.currency : '';
   el.textContent = diff >= 0 ? `الباقي: ${fmt(diff)} ${cur}` : `متبقي: ${fmt(-diff)} ${cur}`;
@@ -2415,12 +2667,16 @@ function updateSplitCalc() {
 }
 function submitSplitPay() {
   if (S.checkoutBusy) return;
-  const t = calcTotals();
+  if (S.pendingEcrPayment) return toast('هناك دفعة ECR معتمدة قيد الإكمال؛ استخدم زر ماكينة ECR أولاً.');
+  const grand = calcTotals().grand;
+  const walletAmount = Number(S.pendingWallet?.amount_minor || 0);
+  if (walletAmount > grand) return toast('مبلغ المحفظة يتجاوز إجمالي الفاتورة الحالية.');
+  const due = grand - walletAmount;
   const cashIn = Math.round(parseFloat(document.getElementById('sp-cash').value||'0')*100);
   const otherIn = Math.round(parseFloat(document.getElementById('sp-other').value||'0')*100);
-  if (cashIn + otherIn < t.grand) return toast('المبلغ أقل من الإجمالي.');
+  if (cashIn + otherIn < due) return toast('المبلغ أقل من المتبقي بعد المحفظة.');
   const payments = [];
-  const cashApplied = Math.max(0, t.grand - otherIn);
+  const cashApplied = Math.max(0, due - otherIn);
   if (cashApplied > 0) payments.push({ method: 'CASH', amount_minor: cashApplied });
   if (otherIn > 0) payments.push({ method: document.getElementById('sp-other-method').value, amount_minor: otherIn });
   executeCheckout(payments);
@@ -2449,6 +2705,7 @@ async function showReceipt(invId) {
       ${extraMeta ? `<div class="receipt-sub">${extraMeta}</div>` : ''}
       <div class="receipt-sub" style="margin-top:4px;font-weight:700;color:#0E142B;">${i.doc_type==='CREDIT_NOTE'?'إشعار دائن ضريبي':'فاتورة ضريبية'} #${esc(i.icv)}</div>
       <div class="receipt-sub num">${esc((i.created_at || '').slice(0,19).replace('T',' '))}</div>
+      ${i.order_type && i.order_type !== 'TAKEAWAY' ? `<div class="receipt-sub">${i.order_type === 'DINE_IN' ? `محلي${i.table_no ? ` · طاولة ${esc(i.table_no)}` : ''}` : 'توصيل'}</div>` : ''}
     </div>
     <table class="receipt-tbl">
       <thead><tr><th>الصنف</th><th class="num">ك</th><th class="num">الإجمالي</th></tr></thead>
@@ -2493,6 +2750,7 @@ function shareReceiptWhatsApp() {
 
 /* Hold/Resume */
 async function holdCurrentCart() {
+  if (S.pendingEcrPayment) return toast('لا يمكن تعليق فاتورة لها دفعة بطاقة معتمدة؛ أكملها أو اطلب مساعدة المشرف.');
   if (!S.cart.length) return toast('السلة فارغة.');
   openInputModal('تعليق الفاتورة', 'اسم الفاتورة المعلّقة', 'عميل بانتظار', async (label) => {
     const res = await api('/api/cart/hold', { method: 'POST', body: JSON.stringify({ label, items: S.cart, customer_id: document.getElementById('cart-customer').value || null }) });
@@ -3064,6 +3322,11 @@ async function saveCoupon() {
   if (r.ok) { document.getElementById('cpn-code').value = ''; document.getElementById('cpn-val').value = ''; loadCoupons(); toast('تم حفظ الكوبون.'); }
 }
 async function applyCouponPreview() {
+  if (S.pendingEcrPayment) {
+    restoreCheckoutSnapshot(S.pendingEcrPayment.snapshot);
+    S.checkoutIdemKey = S.pendingEcrPayment.requestKey;
+    return toast('لا يمكن تغيير الكوبون بعد موافقة البطاقة؛ أكمل العملية المعتمدة أولاً.');
+  }
   const code = (document.getElementById('cart-coupon').value || '').trim().toUpperCase();
   if (!code) { S.activeCoupon = null; touchCart(); return; }
   const t = calcTotals();
@@ -3112,13 +3375,24 @@ async function submitOpenShift() {
 }
 async function submitBlindClose() {
   if (!S.shiftId) return toast('لا توجد وردية مفتوحة.');
-  const r = await api('/api/shift/close-blind', { method: 'POST', body: JSON.stringify({ shift_id: S.shiftId, declared_cash_minor: Math.round(parseFloat(document.getElementById('sh-cash').value||'0')*100) }) });
+  const amount = id => Math.round((parseFloat(document.getElementById(id)?.value || '0') || 0) * 100);
+  const r = await api('/api/shift/close-blind', {
+    method: 'POST',
+    body: JSON.stringify({
+      shift_id: S.shiftId,
+      user_id: S.userId,
+      declared_cash_minor: amount('sh-cash'),
+      declared_card_minor: amount('sh-card'),
+      declared_instapay_minor: amount('sh-instapay'),
+    }),
+  });
   const d = await readJson(r); if (!r.ok) return toast(errMsg(d.detail, 'تعذّر الإقفال.'));
   closeModals(); await boot();
   openZReportModal(d);
   toast(`تم الإقفال · فرق الخزنة: ${fmt(d.cash_variance_minor)}`);
 }
 
+restorePendingEcrPayment();
 boot();
 
 /* v5.0 ERP UI Helpers: Bilingual AR/EN, A4 Invoice, Quotations, Variants/UoM, Statements, VAT/TB/Commissions, Transfers */
@@ -3131,6 +3405,11 @@ const EN_PREF_TEXT = {
   '.brand-text': 'RAZD',
   '#tab-settings .cp-title': 'Settings',
   '#btn-hdr-menu': 'More ▾',
+  '#tab-invoices .sub-btn': ['Invoices', 'Quotations', 'Delivery orders'],
+  '#tab-inventory .sub-btn': ['Products', 'Product card', 'Purchasing & suppliers', 'Stocktake', 'Expiry & recipes', 'Variants & units', 'Transfers & stock insights'],
+  '#tab-customers .sub-btn': ['Customer list', 'Customer card'],
+  '#tab-reports .sub-btn': ['Sales & profit', 'Cashier performance', 'Shifts & cash', 'VAT return', 'Trial balance', 'Sales commissions', 'Financial statements', 'Payroll'],
+  '#tab-settings .sub-btn': ['Branch & tax', 'Staff', 'Coupons', 'System & licensing', 'Pricing, wallets & imports'],
   '#set-prefs .settings-group-title': ['Appearance & Language', 'POS Register Preferences', 'Organization & Branch'],
   '#set-prefs .settings-group-sub': ['Customize system appearance and reading direction', 'Daily cashier preferences to speed up checkout', 'Tax invoice & branch identity details'],
   '#set-prefs .setting-title': ['Display Theme (Light / OLED Dark)', 'Interface Language & Direction', 'Scanner Sound Feedback', 'Default Invoice Type', 'POS Sidebar Behavior'],
@@ -3144,6 +3423,11 @@ const AR_PREF_TEXT = {
   '.brand-text': 'رَزْد',
   '#tab-settings .cp-title': 'الإعدادات',
   '#btn-hdr-menu': 'المزيد ▾',
+  '#tab-invoices .sub-btn': ['الفواتير', 'عروض الأسعار', 'طلبات التوصيل'],
+  '#tab-inventory .sub-btn': ['المنتجات والصور', 'بطاقة المنتج', 'المشتريات والموردون', 'الجرد والتسوية', 'الصلاحية والوصفات', 'المتغيرات والوحدات', 'التحويلات والراكدة'],
+  '#tab-customers .sub-btn': ['قائمة العملاء', 'بطاقة عميل'],
+  '#tab-reports .sub-btn': ['الأرباح والمبيعات', 'أداء الكاشيرين', 'الورديات والخزنة', 'إقرار الضريبة (VAT)', 'ميزان المراجعة', 'عمولات الكاشير', 'القوائم المالية', 'الرواتب الذكية'],
+  '#tab-settings .sub-btn': ['الفرع والضرائب', 'الموظفون', 'الكوبونات', 'الترخيص والنظام', 'التسعير والبطاقات والترحيل'],
   '#set-prefs .settings-group-title': ['المظهر واللغة', 'تفضيلات نقطة البيع (POS)', 'هوية المنشأة والشعار والإيصال', 'الطباعة المحلية الصامتة واكتشاف الطابعات'],
   '#set-prefs .settings-group-sub': ['تخصيص شكل النظام واتجاه القوائم بما يناسب بيئة العمل', 'إعدادات الكاشير اليومية لتسريع البيع وتقليل النقرات', 'بيانات الفاتورة الضريبية والفرع الحالي', 'طباعة مباشرة للطابعات المثبتة على الجهاز أو الشبكة دون حوار المتصفح'],
   '#set-prefs .setting-title': ['سمة العرض (Light / OLED Dark)', 'لغة الواجهة واتجاه العرض', 'نغمة الماسح الضوئي (Scanner Beep)', 'نوع الفاتورة الافتراضي', 'سلوك الشريط الجانبي في نقطة البيع', 'شعار المنشأة (Company Logo)'],
@@ -3169,17 +3453,41 @@ function applyLang(lang) {
     else if (els[0]) els[0].textContent = val;
   });
   const activeNav = document.querySelector('#app-sidebar .tab-btn.active .sb-lbl');
+  const activeSub = document.querySelector('.view.active .sub-tabs .sub-btn.active');
   const crumb = document.getElementById('page-crumb');
-  if (crumb && activeNav) crumb.textContent = activeNav.textContent;
+  if (crumb) crumb.textContent = activeSub?.textContent.trim() || activeNav?.textContent.trim() || crumb.textContent;
   const shiftBtn = document.getElementById('btn-shift-hdr');
   if (shiftBtn) shiftBtn.textContent = S.shiftId ? (isEn ? 'Close Shift' : 'إقفال الوردية') : (isEn ? 'Open Shift' : 'فتح وردية');
   const shiftPill = document.getElementById('pill-shift');
   if (shiftPill) shiftPill.innerHTML = S.shiftId ? `<span class="dot"></span>${isEn ? 'Shift Open' : 'وردية مفتوحة'}` : `<span class="dot"></span>${isEn ? 'Open Shift' : 'افتح وردية'}`;
   const taxPill = document.getElementById('pill-tax');
   if (taxPill) taxPill.textContent = `${isEn ? 'Tax' : 'ضرائب'}: ${taxPill.textContent.replace(/\D+/g, '') || '0'}`;
+  const modePill = document.getElementById('pill-mode');
+  if (modePill) {
+    const countryCode = S.config?.country;
+    const countryName = (isEn ? COUNTRY_EN : COUNTRY_AR)[countryCode] || (isEn ? 'Local' : 'محلي');
+    modePill.innerHTML = `<span class="dot"></span>${esc(countryName)} · ${isEn ? 'Local' : 'محلي'}`;
+    modePill.setAttribute('aria-label', `${countryName} · ${isEn ? 'Local POS' : 'نقطة بيع محلية'}`);
+  }
+  const offlinePill = document.getElementById('offline-q-pill');
+  const offlineCount = Number(document.getElementById('offline-q-cnt')?.textContent || 0);
+  if (offlinePill) {
+    if (offlinePill.firstChild) offlinePill.firstChild.textContent = isEn ? 'Sync: ' : 'مزامنة: ';
+    offlinePill.setAttribute('aria-label', `${isEn ? 'Invoices waiting to sync' : 'فواتير بانتظار المزامنة'}: ${offlineCount}`);
+  }
+  document.getElementById('btn-mobile-nav')?.setAttribute('aria-label', isEn ? 'Open navigation' : 'فتح القائمة');
+  document.getElementById('btn-clear-search')?.setAttribute('aria-label', isEn ? 'Clear search' : 'مسح البحث');
+  document.querySelector('.pos-shortcuts')?.setAttribute('aria-label', isEn ? 'Point of sale keyboard shortcuts' : 'اختصارات لوحة المفاتيح');
   const i18nMap = isEn ? {
-    '#barcode-input': { ph: 'Search item or scan Barcode / IMEI... ( / search · F2 Cash · F9 Card )' },
+    '#barcode-input': { ph: 'Search by name or scan Barcode / IMEI' },
     '#btn-cam-pos': 'Camera',
+    '#btn-clear-search': 'Clear',
+    '#pos-shortcut-title': 'Shortcuts:',
+    '#pos-shortcut-search': 'Search',
+    '#pos-shortcut-cash': 'Cash',
+    '#pos-shortcut-discount': 'Discounts',
+    '#pos-shortcut-card': 'Card',
+    '#pos-shortcut-close': 'Close',
     '#btn-extras': 'Discount / Offers',
     '#btn-numpad': 'Numpad',
     '#btn-b2c': 'Simplified B2C',
@@ -3196,8 +3504,15 @@ function applyLang(lang) {
     '#btn-restore-db': 'Restore (.db)',
     '#btn-save-perms': 'Save Permissions',
   } : {
-    '#barcode-input': { ph: 'ابحث بالاسم أو امسح الباركود / IMEI... ( / للبحث · F2 نقدي · F9 مدى )' },
+    '#barcode-input': { ph: 'ابحث بالاسم أو امسح الباركود / IMEI' },
     '#btn-cam-pos': 'كاميرا',
+    '#btn-clear-search': 'مسح',
+    '#pos-shortcut-title': 'اختصارات:',
+    '#pos-shortcut-search': 'بحث',
+    '#pos-shortcut-cash': 'نقدي',
+    '#pos-shortcut-discount': 'خصم',
+    '#pos-shortcut-card': 'بطاقة',
+    '#pos-shortcut-close': 'إغلاق',
     '#btn-extras': 'خصم / عروض',
     '#btn-numpad': 'لوحة أرقام',
     '#btn-b2c': 'مبسطة B2C',
@@ -3477,6 +3792,7 @@ async function loadAccountingReports() {
     api('/api/accounting/trial-balance' + qstr).then(readJson),
     api('/api/reports/commissions' + qstr).then(readJson)
   ]);
+  loadBankReconcileCandidates();
   if (vat) {
     document.getElementById('vat-box1').textContent = `${fmt(vat.box1_standard_sales_minor)} ${cur}`;
     document.getElementById('vat-out').textContent = `${fmt(vat.box6_net_output_vat_minor)} ${cur}`;
@@ -3655,12 +3971,20 @@ async function syncPosPriceLists() {
   if (mgrSel) mgrSel.innerHTML = list.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
 }
 
-async function onPriceListChange() {
+async function onPriceListChange(silent = false) {
+  if (S.pendingEcrPayment) {
+    restoreCheckoutSnapshot(S.pendingEcrPayment.snapshot);
+    S.checkoutIdemKey = S.pendingEcrPayment.requestKey;
+    renderCart();
+    return toast('لا يمكن تغيير قائمة الأسعار بعد موافقة البطاقة؛ أكمل العملية المعتمدة أولاً.');
+  }
   const plId = document.getElementById('pos-price-list')?.value || '';
   if (!S.cart.length) return;
   for (const item of S.cart) {
     const q = new URLSearchParams({ product_id: item.product_id, qty_milli: String(item.qty_milli) });
     if (plId) q.set('price_list_id', plId);
+    if (item.variant_id) q.set('variant_id', item.variant_id);
+    if (item.uom_id) q.set('uom_id', item.uom_id);
     const r = await api('/api/price-lists/resolve?' + q.toString());
     if (r.ok) {
       const d = await readJson(r);
@@ -3668,10 +3992,11 @@ async function onPriceListChange() {
     }
   }
   renderCart();
-  toast(plId ? 'تم تحديث أسعار السلة حسب القائمة.' : 'تم استعادة الأسعار الافتراضية.');
+  if (!silent) toast(plId ? 'تم تحديث أسعار السلة حسب القائمة.' : 'تم استعادة الأسعار الافتراضية.');
 }
 
 async function evaluateCartPromotions() {
+  if (S.pendingEcrPayment) return toast('أكمل الفاتورة المرتبطة بالبطاقة المعتمدة قبل تغيير العروض.');
   const box = document.getElementById('pos-promo-banner');
   if (!S.cart.length) { if (box) box.classList.remove('show'); return toast('السلة فارغة.'); }
   const items = S.cart.map(c => ({ product_id: c.product_id, qty_milli: c.qty_milli, unit_price_minor: c.unit_price_minor }));
@@ -3690,33 +4015,103 @@ async function evaluateCartPromotions() {
 }
 
 async function redeemPosWallet() {
+  if (S.pendingEcrPayment) return toast('أكمل دفعة ECR المعتمدة قبل تغيير وسائل الدفع.');
   const code = (document.getElementById('pos-wallet-code')?.value || '').trim().toUpperCase();
   const amt = Math.round((parseFloat(document.getElementById('pos-wallet-amount')?.value) || 0) * 100);
-  if (!code || amt <= 0) return toast('أدخل كود المحفظة ومبلغاً صحيحاً.');
-  const r = await api('/api/wallets');
-  const rows = await readJson(r);
-  const w = Array.isArray(rows) ? rows.find(x => (x.code || '').toUpperCase() === code) : null;
-  if (!w) return toast('كود المحفظة غير موجود.');
-  if ((w.balance_minor || 0) < amt) return toast(`رصيد المحفظة غير كافٍ (${((w.balance_minor || 0)/100).toFixed(2)}).`);
-  S.pendingWallet = { code, amount_minor: amt };
-  const discInp = document.getElementById('cart-discount');
-  if (discInp) {
-    const cur = Math.round((parseFloat(discInp.value) || 0) * 100);
-    discInp.value = ((cur + amt) / 100).toFixed(2);
-    renderCart();
+  if (!code || amt <= 0) {
+    if (S.pendingWallet && (!code || amt <= 0)) {
+      S.pendingWallet = null;
+      renderCart();
+      return toast('تم إلغاء استخدام المحفظة في هذه الفاتورة.');
+    }
+    return toast('أدخل كود المحفظة ومبلغاً صحيحاً.');
   }
-  toast(`تم تجهيز خصم المحفظة (${(amt / 100).toFixed(2)}) وسيُخصم فور إتمام الفاتورة.`);
+  if (!S.cart.length) return toast('أضف أصنافاً إلى السلة أولاً.');
+  const due = calcTotals().grand;
+  if (amt > due) return toast('مبلغ المحفظة لا يمكن أن يتجاوز إجمالي الفاتورة.');
+  const r = await api('/api/wallets/' + encodeURIComponent(code) + '/balance');
+  const w = await readJson(r);
+  if (!r.ok) return toast(errMsg(w.detail, 'كود المحفظة غير موجود.'));
+  if ((w.balance_minor || 0) < amt) return toast(`رصيد المحفظة غير كافٍ (${fmt(w.balance_minor)}).`);
+  S.pendingWallet = { code, amount_minor: amt };
+  renderCart();
+  toast(`سيُخصم ${fmt(amt)} من المحفظة ضمن دفعة الفاتورة الذرّية.`);
 }
 
 async function triggerEcrTerminalPay() {
+  if (S.checkoutBusy) return;
   if (!S.cart.length) return toast('السلة فارغة.');
-  const totalMinor = S.cart.reduce((s, c) => s + Math.round((c.unit_price_minor * c.qty_milli) / 1000), 0);
-  const r = await api('/api/payments/terminal', {
-    method: 'POST', body: JSON.stringify({ provider: 'GEIDEA_ECR', amount_minor: totalMinor })
-  });
-  const d = await readJson(r);
-  if (!r.ok) return toast(errMsg(d.detail, 'فشل الاتصال بماكينة الدفع ECR.'));
-  toast(`موافقة مدى ECR (${d.mode || 'LIVE'}) — مرجع: ${d.approval_code || d.status || 'OK'}`);
+  if (!S.shiftId) { document.getElementById('modal-open-shift').classList.add('open'); return toast('افتح وردية أولاً.'); }
+  const buyerName = document.getElementById('b2b-name').value.trim();
+  const buyerVat = document.getElementById('b2b-vat').value.trim();
+  if (S.subtype === 'B2B' && (!buyerName || !buyerVat)) return toast('أدخل اسم المشتري والرقم الضريبي.');
+  const grand = calcTotals().grand;
+  const walletAmount = Number(S.pendingWallet?.amount_minor || 0);
+  if (walletAmount > grand) return toast('مبلغ المحفظة يتجاوز إجمالي الفاتورة الحالية.');
+  const terminalAmount = grand - walletAmount;
+  if (terminalAmount <= 0) return toast('المحفظة تغطي كامل الفاتورة؛ استخدم الدفع العادي لإتمامها.');
+
+  if (S.pendingEcrPayment && S.pendingEcrPayment.amountMinor !== terminalAmount) {
+    return toast('هناك طلب/دفعة ECR بمبلغ مختلف؛ لا تعاود تمرير البطاقة، اطلب مساعدة المشرف.');
+  }
+  if (S.pendingEcrPayment?.transactionId) {
+    S.checkoutIdemKey = S.pendingEcrPayment.requestKey;
+    return executeCheckout([{
+      method: 'CARD_MADA', amount_minor: terminalAmount,
+      reference: `ECR:${S.pendingEcrPayment.transactionId}`,
+    }]);
+  }
+
+  if (!S.pendingEcrPayment) {
+    if (!S.checkoutIdemKey) S.checkoutIdemKey = newIdemKey();
+    S.pendingEcrPayment = {
+      transactionId: null,
+      requestKey: S.checkoutIdemKey,
+      amountMinor: terminalAmount,
+      mode: '',
+      snapshot: captureCheckoutSnapshot(),
+    };
+    persistPendingEcrPayment();
+  }
+  S.checkoutIdemKey = S.pendingEcrPayment.requestKey;
+  setCheckoutBusy(true);
+  try {
+    const r = await api('/api/payments/terminal', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': S.pendingEcrPayment.requestKey },
+      body: JSON.stringify({ provider: 'GEIDEA_ECR', amount_minor: terminalAmount }),
+    });
+    const d = await readJson(r);
+    if (!r.ok) {
+      if (d.detail === 'NETWORK_ERROR') {
+        return toast('انقطع الاتصال أثناء طلب البطاقة. لم نبدأ طلباً جديداً؛ أعد المحاولة بنفس العملية وتحقق من الجهاز أولاً.', 'err');
+      }
+      if (['ECR_NOT_CONFIGURED', 'UNSUPPORTED_TERMINAL_PROVIDER', 'INVALID_TERMINAL_AMOUNT', 'INVALID_TERMINAL_IDEMPOTENCY_KEY', 'INVALID_ECR_PORT', 'INVALID_ECR_HOST'].includes(d.detail)) {
+        S.pendingEcrPayment = null;
+        persistPendingEcrPayment();
+      }
+      return toast(errMsg(d.detail, 'فشل الاتصال بماكينة الدفع ECR.'));
+    }
+    if (d.status !== 'APPROVED') {
+      if (d.status === 'DECLINED' || d.status === 'CANCELLED') {
+        S.pendingEcrPayment = null;
+        S.checkoutIdemKey = null;
+        persistPendingEcrPayment();
+        return toast(`لم تتم الموافقة على البطاقة (${d.status}). لم تُصدر فاتورة.`);
+      }
+      return toast('حالة عملية البطاقة غير محسومة. تحقّق من شاشة/إيصال الجهاز؛ لا تبدأ عملية جديدة، وأعد المحاولة بنفس المفتاح فقط.', 'err');
+    }
+    S.pendingEcrPayment.transactionId = d.transaction_id;
+    S.pendingEcrPayment.mode = d.mode || 'LIVE_TCP';
+    persistPendingEcrPayment();
+    setCheckoutBusy(false);
+    return await executeCheckout([{
+      method: 'CARD_MADA', amount_minor: terminalAmount,
+      reference: `ECR:${d.transaction_id}`,
+    }]);
+  } finally {
+    setCheckoutBusy(false);
+  }
 }
 
 async function viewProductRecipe() {
@@ -3831,18 +4226,36 @@ async function submitManualJournal() {
   toast('تم ترحيل القيد اليومي بنجاح.');
 }
 
+async function loadBankReconcileCandidates() {
+  const sel = document.getElementById('bank-rec-journal');
+  if (!sel) return;
+  const r = await api('/api/accounting/bank-reconcile/candidates');
+  const rows = r.ok ? await readJson(r) : [];
+  const current = sel.value;
+  sel.innerHTML = '<option value="">بدون مطابقة (غير مسوّى)</option>' +
+    (Array.isArray(rows) ? rows : []).map(j => {
+      const label = `${j.created_at} · ${j.memo} · ${fmt(j.settlement_amount_minor)}`;
+      return `<option value="${esc(j.id)}">${esc(label)}</option>`;
+    }).join('');
+  if (current && rows.some(j => j.id === current)) sel.value = current;
+}
+
 async function submitBankReconcile() {
   const statement_date = document.getElementById('bank-rec-date')?.value || localDateISO();
   const reference = (document.getElementById('bank-rec-ref')?.value || '').trim();
   const bank_amount_minor = Math.round((parseFloat(document.getElementById('bank-rec-amount')?.value) || 0) * 100);
   const bank_fee_minor = Math.round((parseFloat(document.getElementById('bank-rec-fee')?.value) || 0) * 100);
   if (bank_amount_minor <= 0) return toast('أدخل مبلغ كشف البنك.');
+  const matched_journal_id = document.getElementById('bank-rec-journal')?.value || null;
   const r = await api('/api/accounting/bank-reconcile', {
-    method: 'POST', body: JSON.stringify({ statement_date, reference, bank_amount_minor, bank_fee_minor })
+    method: 'POST', body: JSON.stringify({ statement_date, reference, bank_amount_minor, bank_fee_minor, matched_journal_id })
   });
   const d = await readJson(r);
   if (!r.ok) return toast(errMsg(d.detail, 'تعذّرت تسوية البنك.'));
-  toast('تم تسجيل تسوية كشف البنك.');
+  if (d.status === 'RECONCILED') toast('تمت المطابقة والتسوية بنجاح.');
+  else if (d.status === 'MISMATCHED') toast(`المبلغ غير مطابق · الفرق: ${fmt(d.variance_minor)}. لم تُرحّل عمولة البنك.`, 'err');
+  else toast('تم تسجيل كشف البنك كغير مطابق لغياب القيد المحاسبي.');
+  loadBankReconcileCandidates();
 }
 
 async function loadEgyptWhtReport() {
@@ -3949,6 +4362,11 @@ async function testDeliveryWebhook() {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+  syncSidebarControls();
+  window.addEventListener('resize', syncSidebarControls, { passive: true });
+  document.querySelectorAll('.sub-tabs').forEach(group => {
+    setSubButtonGroupActive(group, group.querySelector('.sub-btn.active'));
+  });
   const savedLang = localStorage.getItem('razd_lang');
   if (savedLang && savedLang !== currentLang) applyLang(savedLang);
   const savedSub = localStorage.getItem('razd_subtype');
@@ -4239,8 +4657,10 @@ function openZReportModal(rep) {
     ['النقد المتوقع', `${fmt(rep.expected_cash_minor)} ${cur}`],
     ['النقد المعدود', `${fmt(rep.declared_cash_minor)} ${cur}`],
     ['فرق الخزنة', `${fmt(rep.cash_variance_minor)} ${cur}`],
-    ['مبيعات مدى/البطاقة', `${fmt(rep.expected_card_minor)} ${cur}`],
-    ['InstaPay', `${fmt(rep.expected_instapay_minor)} ${cur}`],
+    ['البطاقة المتوقعة / المعدودة', `${fmt(rep.expected_card_minor)} / ${fmt(rep.declared_card_minor)} ${cur}`],
+    ['فرق البطاقة', `${fmt(rep.card_variance_minor)} ${cur}`],
+    ['InstaPay والمحافظ المتوقعة / المعدودة', `${fmt(rep.expected_instapay_minor)} / ${fmt(rep.declared_instapay_minor)} ${cur}`],
+    ['فرق InstaPay والمحافظ', `${fmt(rep.instapay_variance_minor)} ${cur}`],
     ['الآجل', `${fmt(rep.expected_credit_minor)} ${cur}`],
     ['إجمالي المبيعات', `${fmt(rep.total_sales_minor)} ${cur}`],
     ['عدد المرتجعات', String(rep.credit_notes_count || 0)],
@@ -4253,7 +4673,7 @@ function shareZReportWhatsApp() {
   if (!rep) return;
   const cur = S.config ? S.config.currency : '';
   const phone = (document.getElementById('zr-wa-phone')?.value || '').replace(/\D+/g, '');
-  const txt = `تقرير إقفال الوردية (Z-Report)\nإجمالي المبيعات: ${fmt(rep.total_sales_minor)} ${cur}\nالنقد المتوقع: ${fmt(rep.expected_cash_minor)} ${cur}\nالمعدود: ${fmt(rep.declared_cash_minor)} ${cur}\nالفرق: ${fmt(rep.cash_variance_minor)} ${cur}`;
+  const txt = `تقرير إقفال الوردية (Z-Report)\nإجمالي المبيعات الصافي: ${fmt(rep.total_sales_minor)} ${cur}\nالنقد: ${fmt(rep.declared_cash_minor)} / ${fmt(rep.expected_cash_minor)} (فرق ${fmt(rep.cash_variance_minor)}) ${cur}\nالبطاقة: ${fmt(rep.declared_card_minor)} / ${fmt(rep.expected_card_minor)} (فرق ${fmt(rep.card_variance_minor)}) ${cur}\nInstaPay والمحافظ: ${fmt(rep.declared_instapay_minor)} / ${fmt(rep.expected_instapay_minor)} (فرق ${fmt(rep.instapay_variance_minor)}) ${cur}`;
   const url = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(txt)}` : `https://wa.me/?text=${encodeURIComponent(txt)}`;
   window.open(url, '_blank');
 }
@@ -4270,22 +4690,30 @@ function openOfflineDb() {
 }
 async function enqueueOfflineSale(entry) {
   const db = await openOfflineDb();
-  if (!db) return;
+  if (!db) return false;
   return new Promise(resolve => {
-    const tx = db.transaction('sales_queue', 'readwrite');
-    tx.objectStore('sales_queue').put(entry);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => resolve();
+    let done = false;
+    const finish = ok => { if (done) return; done = true; db.close(); resolve(ok); };
+    try {
+      const tx = db.transaction('sales_queue', 'readwrite');
+      tx.objectStore('sales_queue').put(entry);
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
+    } catch (_) { finish(false); }
   });
 }
 async function getAllOfflineSales() {
   const db = await openOfflineDb();
   if (!db) return [];
   return new Promise(resolve => {
-    const tx = db.transaction('sales_queue', 'readonly');
-    const req = tx.objectStore('sales_queue').getAll();
-    req.onsuccess = () => resolve(req.result || []);
-    req.onerror = () => resolve([]);
+    try {
+      const tx = db.transaction('sales_queue', 'readonly');
+      const req = tx.objectStore('sales_queue').getAll();
+      req.onsuccess = () => { const rows = req.result || []; db.close(); resolve(rows); };
+      req.onerror = () => { db.close(); resolve([]); };
+      tx.onabort = () => { db.close(); resolve([]); };
+    } catch (_) { db.close(); resolve([]); }
   });
 }
 async function removeOfflineSale(idemKey) {
@@ -4294,39 +4722,86 @@ async function removeOfflineSale(idemKey) {
   return new Promise(resolve => {
     const tx = db.transaction('sales_queue', 'readwrite');
     tx.objectStore('sales_queue').delete(idemKey);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => resolve();
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); resolve(); };
+    tx.onabort = () => { db.close(); resolve(); };
+  });
+}
+async function markOfflineSaleFailure(idemKey, status, detail) {
+  const db = await openOfflineDb();
+  if (!db) return false;
+  return new Promise(resolve => {
+    let done = false;
+    const finish = ok => { if (done) return; done = true; db.close(); resolve(ok); };
+    try {
+      const tx = db.transaction('sales_queue', 'readwrite');
+      const store = tx.objectStore('sales_queue');
+      const getReq = store.get(idemKey);
+      getReq.onsuccess = () => {
+        if (!getReq.result) return;
+        store.put({
+          ...getReq.result,
+          lastStatus: Number(status) || 0,
+          lastError: String(detail || 'SYNC_FAILED').slice(0, 240),
+          lastAttemptAt: new Date().toISOString(),
+          retryAfter: Date.now() + 300000,
+        });
+      };
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
+    } catch (_) { finish(false); }
   });
 }
 async function refreshOfflineQueueBadge() {
   const q = await getAllOfflineSales();
   const pill = document.getElementById('offline-q-pill');
   const cnt = document.getElementById('offline-q-cnt');
+  const isEnglish = document.documentElement.lang === 'en';
   if (cnt) cnt.textContent = String(q.length);
-  if (pill) pill.classList.toggle('has-q', q.length > 0);
+  if (pill) {
+    pill.classList.toggle('has-q', q.length > 0);
+    if (pill.firstChild) pill.firstChild.textContent = isEnglish ? 'Sync: ' : 'مزامنة: ';
+    pill.setAttribute('aria-label', `${isEnglish ? 'Invoices waiting to sync' : 'فواتير بانتظار المزامنة'}: ${q.length}`);
+  }
 }
 async function flushOfflineQueue(silent = false) {
   if (window._offlineFlushBusy) return;
   const items = await getAllOfflineSales();
   if (!items.length) return;
   window._offlineFlushBusy = true;
-  let synced = 0;
+  let synced = 0, blocked = null;
   try {
     for (const item of items) {
+      if (silent && Number(item.retryAfter || 0) > Date.now()) continue;
       try {
         const headers = { 'Content-Type': 'application/json', 'Idempotency-Key': item.idemKey };
         if (S.sessionToken) headers['X-Session-Token'] = S.sessionToken;
         const r = await fetch('/api/checkout', { method: 'POST', headers, body: JSON.stringify(item.payload) });
-        if (r.ok || r.status === 400) {
+        if (r.ok) {
           await removeOfflineSale(item.idemKey);
-          if (r.ok) synced++;
+          synced++;
+          continue;
         }
-      } catch (_) { break; }
+        let detail = `HTTP_${r.status}`;
+        try { const body = await r.json(); detail = body.detail || detail; } catch (_) {}
+        await markOfflineSaleFailure(item.idemKey, r.status, detail);
+        blocked = { status: r.status, detail };
+        break;
+      } catch (_) {
+        await markOfflineSaleFailure(item.idemKey, 0, 'NETWORK_ERROR');
+        blocked = { status: 0, detail: 'NETWORK_ERROR' };
+        break;
+      }
     }
     await refreshOfflineQueueBadge();
     if (synced > 0) {
       if (!silent) toast(`تمت مزامنة ${synced} فاتورة أوفلاين بنجاح.`, 'save');
       boot();
+    }
+    if (blocked && !silent) {
+      if (blocked.status === 401) openPinModal();
+      toast(`تعذّرت مزامنة الفاتورة (${blocked.detail})؛ بقيت محفوظة في قائمة الانتظار ولم تُحذف.`, 'err');
     }
   } finally {
     window._offlineFlushBusy = false;

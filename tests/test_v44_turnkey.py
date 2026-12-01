@@ -1,6 +1,8 @@
-"""Verification tests for v4.4-v4.6 turnkey & audit fixes (ZATCA C14N11 XAdES, Moyasar/Paymob webhooks, RBAC, WhatsApp share)."""
+"""Verification tests for v4.4-v4.6 turnkey & audit fixes (ZATCA XAdES, Moyasar/Paymob webhooks, RBAC, WhatsApp share)."""
 from __future__ import annotations
 
+import base64
+import copy
 import hashlib
 import hmac
 import os
@@ -10,7 +12,10 @@ from unittest.mock import patch
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from cryptography.x509.oid import NameOID
+from lxml import etree
 from fastapi.testclient import TestClient
 
 os.environ.setdefault("POS_DB_PATH", ":memory:")
@@ -23,11 +28,11 @@ from core.checkout import CartItem, SaleRequest, TenderPayment, finalize_sale
 from core.db import open_database, run_migrations
 from core.licensing import verify_offline_license
 from core.shifts import create_user, open_shift
-from core.tax import get_or_create_terminal_key, install_zatca_csid_cert
+from core.tax import decode_tlv_tags, get_or_create_terminal_key, install_zatca_csid_cert
 
 
 class RazdV44TurnkeyTests(unittest.TestCase):
-    def test_01_zatca_csid_install_embeds_c14n11_xades_ubl_extensions(self):
+    def test_01_zatca_csid_install_has_verifiable_xades_signatures_and_digests(self):
         conn = open_database(":memory:")
         run_migrations(conn)
         self.addCleanup(conn.close)
@@ -58,6 +63,71 @@ class RazdV44TurnkeyTests(unittest.TestCase):
         self.assertIn("ext:UBLExtensions", inv.tax_payload)
         self.assertIn("ds:X509Certificate", inv.tax_payload)
         self.assertIn('URI="#xadesSignedProperties"', inv.tax_payload)
+        parser = etree.XMLParser(resolve_entities=False, no_network=True)
+        root = etree.fromstring(inv.tax_payload.encode("utf-8"), parser=parser)
+        ns = {
+            "cac": "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2",
+            "cbc": "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2",
+            "ds": "http://www.w3.org/2000/09/xmldsig#",
+            "ext": "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2",
+            "xades": "http://uri.etsi.org/01903/v1.3.2#",
+        }
+        signed_info = root.find(".//ds:SignedInfo", ns)
+        qualifying_properties = root.find(".//xades:QualifyingProperties", ns)
+        self.assertEqual(qualifying_properties.get("Target"), "#signature")
+        ubl_signature = root.find("./cac:Signature", ns)
+        supplier_party = root.find("./cac:AccountingSupplierParty", ns)
+        qr_references = root.xpath("./cac:AdditionalDocumentReference[cbc:ID='QR']", namespaces=ns)
+        self.assertIsNotNone(ubl_signature)
+        self.assertIsNotNone(supplier_party)
+        self.assertEqual(len(qr_references), 1)
+        self.assertLess(root.index(qr_references[0]), root.index(ubl_signature))
+        self.assertLess(root.index(ubl_signature), root.index(supplier_party))
+        self.assertEqual(
+            qr_references[0].findtext("./cac:Attachment/cbc:EmbeddedDocumentBinaryObject", namespaces=ns),
+            inv.qr_code,
+        )
+        self.assertEqual(
+            signed_info.xpath("./ds:Reference[@URI='#xadesSignedProperties']/@Type", namespaces=ns)[0],
+            "http://uri.etsi.org/01903#SignedProperties",
+        )
+        signature_raw = base64.b64decode(root.findtext(".//ds:SignatureValue", namespaces=ns))
+        signature_der = encode_dss_signature(
+            int.from_bytes(signature_raw[:32], "big"),
+            int.from_bytes(signature_raw[32:], "big"),
+        )
+        cert.public_key().verify(
+            signature_der,
+            etree.tostring(signed_info, method="c14n", exclusive=False, with_comments=False),
+            ec.ECDSA(hashes.SHA256()),
+        )
+        signed_properties = root.find(".//xades:SignedProperties", ns)
+        properties_digest = base64.b64encode(
+            hashlib.sha256(etree.tostring(signed_properties, method="c14n", exclusive=False, with_comments=False)).digest()
+        ).decode("ascii")
+        referenced_properties_digest = signed_info.xpath(
+            "./ds:Reference[@URI='#xadesSignedProperties']/ds:DigestValue/text()", namespaces=ns
+        )[0]
+        self.assertEqual(properties_digest, referenced_properties_digest)
+
+        # The invoice reference excludes the enveloped extension, signature node, and QR reference.
+        unsigned_root = copy.deepcopy(root)
+        for extension in unsigned_root.xpath("./ext:UBLExtensions", namespaces=ns):
+            extension.getparent().remove(extension)
+        for signature in unsigned_root.xpath("./cac:Signature", namespaces=ns):
+            signature.getparent().remove(signature)
+        for qr_reference in unsigned_root.xpath("./cac:AdditionalDocumentReference[cbc:ID='QR']", namespaces=ns):
+            qr_reference.getparent().remove(qr_reference)
+        invoice_c14n = etree.tostring(unsigned_root, method="c14n", exclusive=False, with_comments=False)
+        invoice_digest = base64.b64encode(hashlib.sha256(invoice_c14n).digest()).decode("ascii")
+        referenced_invoice_digest = signed_info.xpath(
+            "./ds:Reference[@Id='invoiceSignedData']/ds:DigestValue/text()", namespaces=ns
+        )[0]
+        self.assertEqual(invoice_digest, referenced_invoice_digest)
+        qr_tags = decode_tlv_tags(inv.qr_code)
+        self.assertEqual(qr_tags[6].decode("ascii"), invoice_digest)
+        qr_signature_der = base64.b64decode(qr_tags[7].decode("ascii"))
+        cert.public_key().verify(qr_signature_der, invoice_c14n, ec.ECDSA(hashes.SHA256()))
 
     def test_02_moyasar_secret_token_and_paymob_hmac_sha512_webhooks(self):
         with patch.dict(
@@ -98,11 +168,19 @@ class RazdV44TurnkeyTests(unittest.TestCase):
             self.assertEqual(verify_offline_license(rp.json()["token"], app.state.pub_key).tenant_id, "shop-egy")
 
     def test_03_direct_whatsapp_share_and_cashier_rbac_blocks_price_and_stock_edits(self):
-        with patch.dict(os.environ, {"RAZD_ENV": "development"}, clear=True):
+        tenant_token = "sync-token-for-t1-2026"
+        with patch.dict(
+            os.environ,
+            {
+                "RAZD_ENV": "development",
+                "CLOUD_TENANT_SYNC_TOKENS": '{"t1":"sync-token-for-t1-2026"}',
+            },
+            clear=True,
+        ):
             cloud = TestClient(create_cloud_app(":memory:"))
             r = cloud.post(
                 "/v1/sync/push",
-                headers={"X-Tenant-Id": "t1"},
+                headers={"X-Tenant-Id": "t1", "X-Sync-Token": tenant_token},
                 json={"terminal_id": "POS-01", "owner_phone": "+966500000001", "shift_variance_minor": -500, "shift_total_sales_minor": 10000, "invoices": []},
             )
             self.assertTrue(r.json().get("whatsapp_share_url", "").startswith("https://wa.me/966500000001?text="))
