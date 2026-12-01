@@ -1,10 +1,12 @@
 """End-to-end verification tests for RAZD v5.0 Complete ERP modules."""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -161,7 +163,56 @@ class RazdV50CompleteErpTests(unittest.TestCase):
         self.assertEqual(u.status_code, 200)
         scan = self.client.get("/api/scan/CARTON-12", headers=self.hdr)
         self.assertEqual(scan.status_code, 200)
-        self.assertEqual(scan.json()["qty_milli"], 12000)
+        self.assertEqual(scan.json()["qty_milli"], 1000)
+        self.assertEqual(scan.json()["uom_factor_milli"], 12000)
+        self.assertEqual(scan.json()["unit_price_minor"], 12000)
+
+        # UOM checkout uses the server-stored pack factor for stock and COGS, not client input.
+        created = self.client.post(
+            "/api/products",
+            headers=self.hdr,
+            json={"sku": "UOM-CHECKOUT", "name_ar": "ماء", "price_minor": 1000, "cost_minor": 400, "stock_milli": 25000},
+        )
+        self.assertEqual(created.status_code, 200)
+        upid = created.json()["product_id"]
+        package = self.client.post(
+            f"/api/products/{upid}/uoms",
+            headers=self.hdr,
+            json={"name_ar": "عبوة 12", "factor_milli": 12000, "price_minor": 9000, "barcode": "WATER-12"},
+        )
+        self.assertEqual(package.status_code, 200)
+        sale = self.client.post(
+            "/api/checkout",
+            headers=self.hdr,
+            json={
+                "user_id": self.owner_id,
+                "shift_id": self.ob["shift_id"],
+                "items": [{
+                    "product_id": upid,
+                    "qty_milli": 1000,
+                    "unit_price_minor": 9000,
+                    "name_ar": "client label",
+                    "uom_id": package.json()["id"],
+                    "uom_factor_milli": 1,
+                }],
+                "payments": [{"method": "CASH", "amount_minor": 10350}],
+            },
+        )
+        self.assertEqual(sale.status_code, 200)
+        self.assertEqual(sale.json()["total_minor"], 10350)
+        self.assertEqual(
+            self.app.state.conn.execute("SELECT stock_milli FROM products WHERE id = ?", (upid,)).fetchone()["stock_milli"],
+            13000,
+        )
+        saved_uom = self.app.state.conn.execute(
+            "SELECT uom_id, uom_factor_milli, line_total_minor FROM invoice_items WHERE invoice_id = ?",
+            (sale.json()["id"],),
+        ).fetchone()
+        self.assertEqual(tuple(saved_uom), (package.json()["id"], 12000, 9000))
+        self.assertEqual(
+            self.app.state.conn.execute("SELECT cogs_minor FROM invoices WHERE id = ?", (sale.json()["id"],)).fetchone()["cogs_minor"],
+            4800,
+        )
 
         # Cashier Commission (2.5% = 250 bps)
         cset = self.client.post(f"/api/users/{self.owner_id}/commission", headers=self.hdr, json={"commission_bps": 250})
@@ -210,17 +261,23 @@ class RazdV50CompleteErpTests(unittest.TestCase):
         ).json()
         self.assertTrue(wh2["duplicate"])
 
-        # Cloud Central Catalog publish/pull & Per-Branch summary
-        cloud = TestClient(create_cloud_app(db_path=self.cloud_db))
+        # Cloud Central Catalog publish/pull & per-tenant token-scoped summary
+        token = "sync-token-for-catalog-tenant-1"
+        with patch.dict(
+            os.environ,
+            {"RAZD_ENV": "development", "CLOUD_TENANT_SYNC_TOKENS": json.dumps({"t1": token})},
+        ):
+            cloud = TestClient(create_cloud_app(db_path=self.cloud_db))
+        cloud_headers = {"X-Tenant-Id": "t1", "X-Sync-Token": token}
         pub = cloud.post(
             "/v1/catalog/publish",
-            headers={"X-Tenant-Id": "t1"},
+            headers=cloud_headers,
             json={"items": [{"sku": "SKU-99", "name_ar": "صنف مركزي", "category": "عام", "price_minor": 1500}]},
         )
         self.assertEqual(pub.status_code, 200)
-        pulled = cloud.get("/v1/catalog/pull", headers={"X-Tenant-Id": "t1"}).json()
+        pulled = cloud.get("/v1/catalog/pull", headers=cloud_headers).json()
         self.assertEqual(len(pulled["items"]), 1)
-        summary = cloud.get("/v1/sync/summary", headers={"X-Tenant-Id": "t1"}).json()
+        summary = cloud.get("/v1/sync/summary", headers=cloud_headers).json()
         self.assertIn("branches", summary)
 
         # Bilingual & ERP UI markers in index.html

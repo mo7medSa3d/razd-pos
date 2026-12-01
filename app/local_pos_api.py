@@ -30,6 +30,7 @@ from core.accounting import (
     get_balance_sheet,
     get_customer_statement,
     get_income_statement,
+    list_bank_reconciliation_candidates,
     get_supplier_statement,
     get_trial_balance,
     get_vat_return_report,
@@ -51,6 +52,7 @@ from core.commercial import (
     topup_wallet,
     redeem_wallet,
     list_wallets,
+    get_wallet_balance,
     set_user_salary,
     clock_in,
     clock_out,
@@ -144,6 +146,7 @@ from core.tax import build_eta_b2b_einvoice_v1, drain_tax_outbox, eta_http_submi
 
 STATIC_DIR = Path(__file__).parent / "static"
 SESSION_TTL_SECONDS = 8 * 3600
+MAX_LOGIN_FAILURE_BUCKETS = 20_000
 AUTH_EXEMPT_PATHS = frozenset({
     "/api/health",
     "/api/ready",
@@ -286,6 +289,7 @@ class SaleItemIn(BaseModel):
     name_ar: str
     variant_id: str | None = None
     serial_imei: str | None = None
+    uom_id: str | None = None
     notes: str = ""
     discount_minor: int = 0
 
@@ -303,11 +307,14 @@ class SaleIn(BaseModel):
     payments: list[PaymentIn]
     discount_minor: int = 0
     invoice_subtype: Literal["B2C", "B2B"] = "B2C"
+    order_type: Literal["TAKEAWAY", "DINE_IN", "DELIVERY"] = "TAKEAWAY"
+    table_no: str = Field(default="", max_length=32)
     buyer_name: str | None = None
     buyer_vat: str | None = None
     customer_id: str | None = None
     redeem_points: int = 0
     coupon_code: str | None = None
+    price_list_id: str | None = None
     idempotency_key: str | None = None
     override_pin: str | None = None
 
@@ -335,8 +342,9 @@ class UserPermissionsIn(BaseModel):
 class BlindShiftCloseIn(BaseModel):
     shift_id: str
     declared_cash_minor: int
-    declared_card_minor: int = 0
-    declared_instapay_minor: int = 0
+    declared_card_minor: int
+    declared_instapay_minor: int
+    user_id: str | None = None
 
 
 class LicenseSaveIn(BaseModel):
@@ -381,7 +389,7 @@ class PartialCreditNoteIn(BaseModel):
     reason: str
     user_id: str
     shift_id: str | None = None
-    refund_method: Literal["CASH", "CARD_MADA", "INSTAPAY", "WALLET", "CREDIT"] = "CASH"
+    refund_method: Literal["CASH", "CARD_MADA", "INSTAPAY", "WALLET", "CREDIT"] | None = None
     override_pin: str | None = None
 
 class CashMovementIn(BaseModel):
@@ -556,9 +564,7 @@ class AdvanceIn(BaseModel):
 
 class TerminalPayIn(BaseModel):
     provider: str = "GEIDEA_ECR"
-    amount_minor: int
-    invoice_id: str | None = None
-    ecr_host: str | None = None
+    amount_minor: int = Field(gt=0)
 
 
 class InstaPayQrIn(BaseModel):
@@ -644,8 +650,48 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
     app.state.db_lock = db_lock
     app.state.settings = settings
     app.state.printed_packets: deque[tuple[str, bytes]] = deque(maxlen=50)
-    # shortcut: in-memory single-process sliding window; single-terminal ceiling—move to Redis/SQLite if deployed behind multi-worker LAN proxy
-    failed_logins: list[float] = []
+    # Independent per-IP and per-credential windows prevent one terminal/client from
+    # consuming the login budget of every other cashier. Shared workers should use a
+    # distributed limiter, but the local app remains isolated per app instance.
+    failed_logins: dict[str, deque[float]] = {}
+    failed_login_lock = threading.Lock()
+
+    def _login_bucket_keys(request: Request, pin: str) -> tuple[str, str]:
+        ip = request.client.host if request.client else "unknown"
+        pin_fingerprint = hashlib.sha256(pin.encode("utf-8")).hexdigest()
+        return f"ip:{ip}", f"pin:{pin_fingerprint}"
+
+    def _prune_login_failures(now: float) -> None:
+        """Remove expired buckets globally so rotating IPs/PINs cannot grow this map forever."""
+        for key, bucket in list(failed_logins.items()):
+            while bucket and now - bucket[0] >= 60.0:
+                bucket.popleft()
+            if not bucket:
+                failed_logins.pop(key, None)
+
+    def _login_limited(request: Request, pin: str) -> bool:
+        keys = _login_bucket_keys(request, pin)
+        with failed_login_lock:
+            _prune_login_failures(time.monotonic())
+            return any(len(failed_logins.get(key, ())) >= 5 for key in keys)
+
+    def _record_failed_login(request: Request, pin: str) -> None:
+        with failed_login_lock:
+            now = time.monotonic()
+            _prune_login_failures(now)
+            for key in _login_bucket_keys(request, pin):
+                bucket = failed_logins.get(key)
+                if bucket is None:
+                    if len(failed_logins) >= MAX_LOGIN_FAILURE_BUCKETS:
+                        failed_logins.pop(next(iter(failed_logins)), None)
+                    bucket = failed_logins[key] = deque()
+                bucket.append(now)
+
+    def _clear_login_failures(request: Request, pin: str) -> None:
+        with failed_login_lock:
+            _prune_login_failures(time.monotonic())
+            for key in _login_bucket_keys(request, pin):
+                failed_logins.pop(key, None)
 
     def _extract_session_token(request: Request) -> str:
         token = request.headers.get("X-Session-Token", "").strip()
@@ -941,17 +987,15 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
         return {"ok": True, "user_id": uid, "shift_id": sid, "currency": currency, "vat_bps": vat_bps}
 
     @app.post("/api/auth/login")
-    def api_login(req: PinLoginIn):
-        now = time.monotonic()
-        failed_logins[:] = [t for t in failed_logins if now - t < 60.0]
-        if len(failed_logins) >= 5:
+    def api_login(req: PinLoginIn, request: Request):
+        if _login_limited(request, req.pin):
             raise HTTPException(status_code=429, detail="TOO_MANY_ATTEMPTS")
         try:
             user = authenticate_pin(conn, req.pin)
         except ShiftError as exc:
-            failed_logins.append(now)
+            _record_failed_login(request, req.pin)
             raise HTTPException(status_code=401, detail=str(exc))
-        failed_logins.clear()
+        _clear_login_failures(request, req.pin)
         now_ts = time.time()
         _prune_sessions(now_ts)
         session_token = secrets.token_urlsafe(32)
@@ -1174,9 +1218,12 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
                     invoice_subtype=req.invoice_subtype,
                     buyer_name=req.buyer_name,
                     buyer_vat=req.buyer_vat,
+                    order_type=req.order_type,
+                    table_no=req.table_no,
                     customer_id=req.customer_id,
                     redeem_points=req.redeem_points,
                     coupon_code=req.coupon_code,
+                    price_list_id=req.price_list_id,
                     idempotency_key=idem_key,
                 ),
             )
@@ -1512,9 +1559,17 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
         ]
 
     @app.post("/api/shift/close-blind")
-    def api_close_shift(req: BlindShiftCloseIn):
+    def api_close_shift(req: BlindShiftCloseIn, request: Request):
         try:
-            report = close_shift_blind(conn, **_to_dict(req))
+            actor_id = _actor_user_id(request, req.user_id or "") or None
+            report = close_shift_blind(
+                conn,
+                shift_id=req.shift_id,
+                declared_cash_minor=req.declared_cash_minor,
+                declared_card_minor=req.declared_card_minor,
+                declared_instapay_minor=req.declared_instapay_minor,
+                actor_user_id=actor_id,
+            )
             return report.__dict__
         except ShiftError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
@@ -1805,12 +1860,17 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
 
     @app.get("/api/kds/orders")
     def api_kds_orders(station: str | None = None):
-        sql = "SELECT id, invoice_id, icv, station, items_json, status, created_at FROM kds_orders WHERE status = 'PENDING'"
+        sql = """
+            SELECT k.id, k.invoice_id, k.icv, k.station, k.items_json, k.status, k.created_at,
+                   i.order_type, i.table_no
+            FROM kds_orders k JOIN invoices i ON i.id = k.invoice_id
+            WHERE k.status = 'PENDING'
+        """
         params: list[str] = []
         if station and station.strip():
             sql += " AND station = ?"
             params.append(station.strip().upper())
-        sql += " ORDER BY created_at ASC"
+        sql += " ORDER BY k.created_at ASC"
         out = []
         for r in conn.execute(sql, params):
             d = dict(r)
@@ -1971,14 +2031,17 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
         _verify_webhook_secret(request, await request.body(), "ECOMMERCE_WEBHOOK_SECRET")
         if provider.lower() not in ("salla", "zid", "shopify"):
             raise HTTPException(status_code=400, detail="UNSUPPORTED_ECOMMERCE_PROVIDER")
-        return await anyio.to_thread.run_sync(
-            lambda: process_ecommerce_order_webhook(
-                conn,
-                provider=provider,
-                external_order_id=req.external_order_id,
-                items=req.items,
+        try:
+            return await anyio.to_thread.run_sync(
+                lambda: process_ecommerce_order_webhook(
+                    conn,
+                    provider=provider,
+                    external_order_id=req.external_order_id,
+                    items=req.items,
+                )
             )
-        )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/manifest.json")
     def pwa_manifest():
@@ -2028,6 +2091,10 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
     @app.get("/api/accounting/balance-sheet", dependencies=[Depends(_require_manager)])
     def api_balance_sheet(as_of_date: str | None = None):
         return get_balance_sheet(conn, as_of_date=as_of_date)
+
+    @app.get("/api/accounting/bank-reconcile/candidates", dependencies=[Depends(_require_manager)])
+    def api_bank_reconcile_candidates(limit: int = 100):
+        return list_bank_reconciliation_candidates(conn, limit=limit)
 
     @app.post("/api/accounting/bank-reconcile", dependencies=[Depends(_require_manager)])
     def api_bank_reconcile(req: BankReconcileIn):
@@ -2087,9 +2154,22 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc))
 
     @app.get("/api/price-lists/resolve")
-    def api_resolve_price(product_id: str, price_list_id: str | None = None, qty_milli: int = 1000):
+    def api_resolve_price(
+        product_id: str,
+        price_list_id: str | None = None,
+        qty_milli: int = 1000,
+        variant_id: str | None = None,
+        uom_id: str | None = None,
+    ):
         try:
-            return resolve_price_for_list(conn, product_id=product_id, price_list_id=price_list_id, qty_milli=qty_milli)
+            return resolve_price_for_list(
+                conn,
+                product_id=product_id,
+                price_list_id=price_list_id,
+                qty_milli=qty_milli,
+                variant_id=variant_id,
+                uom_id=uom_id,
+            )
         except CommercialError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
@@ -2119,6 +2199,13 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
     @app.get("/api/wallets")
     def api_list_wallets():
         return list_wallets(conn)
+
+    @app.get("/api/wallets/{code}/balance")
+    def api_wallet_balance(code: str):
+        try:
+            return get_wallet_balance(conn, code=code)
+        except CommercialError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
 
     @app.post("/api/wallets", dependencies=[Depends(_require_manager)])
     def api_issue_wallet(req: WalletIssueIn):
@@ -2193,14 +2280,18 @@ def create_local_app(db_path: str | None = None) -> FastAPI:
         return compute_monthly_payroll(conn, month_yyyy_mm=month)
 
     @app.post("/api/payments/terminal")
-    def api_terminal_pay(req: TerminalPayIn):
+    def api_terminal_pay(
+        req: TerminalPayIn,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ):
+        if not idempotency_key:
+            raise HTTPException(status_code=400, detail="IDEMPOTENCY_KEY_REQUIRED")
         try:
             return initiate_terminal_payment(
                 conn,
                 provider=req.provider,
                 amount_minor=req.amount_minor,
-                invoice_id=req.invoice_id,
-                ecr_host=req.ecr_host,
+                request_key=idempotency_key,
             )
         except CommercialError as exc:
             raise HTTPException(status_code=400, detail=str(exc))

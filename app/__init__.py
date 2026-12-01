@@ -147,19 +147,61 @@ def install_security_middleware(app: FastAPI, settings: Settings | None = None) 
         request.state.t0 = t0
 
         raw_cl = request.headers.get("Content-Length")
+        expected_length: int | None = None
         if raw_cl is not None:
             try:
-                content_length = int(raw_cl.strip())
+                expected_length = int(raw_cl.strip())
             except ValueError:
-                content_length = -1
-            if content_length < 0:
+                expected_length = -1
+            if expected_length < 0:
                 response = JSONResponse(status_code=400, content={"detail": "INVALID_CONTENT_LENGTH"})
-            elif content_length > MAX_REQUEST_BODY_BYTES:
+            elif expected_length > MAX_REQUEST_BODY_BYTES:
                 response = JSONResponse(status_code=413, content={"detail": "PAYLOAD_TOO_LARGE"})
             else:
-                response = await call_next(request)
+                response = None
         else:
-            response = await call_next(request)
+            response = None
+
+        if response is None:
+            incoming = request.receive
+            received_length = 0
+            body_too_large = False
+            invalid_actual_length = False
+
+            async def receive_limited():
+                nonlocal received_length, body_too_large, invalid_actual_length
+                if body_too_large:
+                    return {"type": "http.disconnect"}
+                message = await incoming()
+                if message["type"] == "http.request":
+                    chunk = message.get("body", b"")
+                    if received_length + len(chunk) > MAX_REQUEST_BODY_BYTES:
+                        body_too_large = True
+                        return {"type": "http.disconnect"}
+                    received_length += len(chunk)
+                    if not message.get("more_body", False) and expected_length is not None and received_length != expected_length:
+                        invalid_actual_length = True
+                        return {"type": "http.disconnect"}
+                return message
+
+            # FastAPI's @app.middleware adapter is Starlette BaseHTTPMiddleware; its
+            # downstream receive wrapper reads from this cached request's _receive.
+            # Replace that callable instead of creating a new Request (which would
+            # leave the original receive stream unbounded).
+            request._receive = receive_limited
+            try:
+                response = await call_next(request)
+            except Exception:
+                if body_too_large:
+                    response = JSONResponse(status_code=413, content={"detail": "PAYLOAD_TOO_LARGE"})
+                elif invalid_actual_length:
+                    response = JSONResponse(status_code=400, content={"detail": "CONTENT_LENGTH_MISMATCH"})
+                else:
+                    raise
+            if body_too_large:
+                response = JSONResponse(status_code=413, content={"detail": "PAYLOAD_TOO_LARGE"})
+            elif invalid_actual_length:
+                response = JSONResponse(status_code=400, content={"detail": "CONTENT_LENGTH_MISMATCH"})
 
         duration_ms = (time.perf_counter() - t0) * 1000
         metrics.record(response.status_code, duration_ms)

@@ -43,7 +43,42 @@ def run_preflight(env: Mapping[str, str] | None = None, *, check_hardware: bool 
 
     sync_tok = (src.get("CLOUD_SYNC_TOKEN") or "").strip()
     sync_ok = (not is_prod) or (sync_tok not in DEFAULT_WEAK_KEYS and len(sync_tok) >= 16)
-    record("CLOUD_SYNC_TOKEN", sync_ok, "strong" if sync_ok else "missing, default, or < 16 chars")
+    record("CLOUD_SYNC_TOKEN", sync_ok, "strong tenant token" if sync_ok else "missing, default, or < 16 chars")
+
+    raw_tenant_tokens = (src.get("CLOUD_TENANT_SYNC_TOKENS") or "").strip()
+    tenant_tokens: dict[str, str] = {}
+    tenant_tokens_valid = True
+    if raw_tenant_tokens:
+        try:
+            parsed = json.loads(raw_tenant_tokens)
+            if not isinstance(parsed, dict) or any(
+                not isinstance(key, str) or not isinstance(value, str)
+                for key, value in parsed.items()
+            ):
+                tenant_tokens_valid = False
+            else:
+                tenant_tokens = {}
+                for key, value in parsed.items():
+                    clean_key = key.strip()
+                    clean_value = value.strip()
+                    if not clean_key or len(clean_key) > 128 or not clean_value or clean_key in tenant_tokens:
+                        tenant_tokens_valid = False
+                        break
+                    tenant_tokens[clean_key] = clean_value
+                tenant_tokens_valid = tenant_tokens_valid and bool(tenant_tokens) and (
+                    len(set(tenant_tokens.values())) == len(tenant_tokens)
+                )
+        except (json.JSONDecodeError, TypeError, ValueError):
+            tenant_tokens_valid = False
+    tenant_map_ok = (not is_prod) or (
+        tenant_tokens_valid and bool(tenant_tokens)
+        and all(value not in DEFAULT_WEAK_KEYS and len(value) >= 16 for value in tenant_tokens.values())
+    )
+    record(
+        "CLOUD_TENANT_SYNC_TOKENS",
+        tenant_map_ok,
+        "unique tenant-scoped secrets configured" if tenant_map_ok else "missing, invalid, duplicate, or < 16 chars",
+    )
 
     ks_pass = (src.get("RAZD_KEYSTORE_PASS") or "").strip()
     ks_ok = (not is_prod) or (len(ks_pass) >= 12)

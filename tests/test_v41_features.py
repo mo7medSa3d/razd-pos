@@ -59,13 +59,22 @@ class RazdV41FeatureTests(unittest.TestCase):
 
     def test_03_local_to_cloud_e2e_sync_marks_synced_and_is_idempotent(self):
         local_app = create_local_app(":memory:")
-        cloud_app = create_cloud_app(":memory:")
+        tenant_token = "sync-token-for-default-tenant-2026"
+        with patch.dict(
+            os.environ,
+            {"RAZD_ENV": "development", "CLOUD_TENANT_SYNC_TOKENS": '{"default":"sync-token-for-default-tenant-2026"}'},
+        ):
+            cloud_app = create_cloud_app(":memory:")
         local = TestClient(local_app)
         cloud = TestClient(cloud_app)
 
         # Wire local sync directly into in-process cloud TestClient
         def _send_to_cloud(tenant_id: str, payload: dict) -> dict:
-            r = cloud.post("/v1/sync/push", headers={"X-Tenant-Id": tenant_id}, json=payload)
+            r = cloud.post(
+                "/v1/sync/push",
+                headers={"X-Tenant-Id": tenant_id, "X-Sync-Token": tenant_token},
+                json=payload,
+            )
             return r.json()
 
         local_app.state.cloud_sync_send_fn = _send_to_cloud
@@ -95,7 +104,10 @@ class RazdV41FeatureTests(unittest.TestCase):
         self.assertEqual(s2.json()["pushed"], 0)
 
         # Verify cloud actually received the invoice
-        summary = cloud.get("/v1/sync/summary", headers={"X-Tenant-Id": "default"}).json()
+        summary = cloud.get(
+            "/v1/sync/summary",
+            headers={"X-Tenant-Id": "default", "X-Sync-Token": tenant_token},
+        ).json()
         self.assertEqual(summary["synced_invoices_count"], 1)
 
     def test_04_reprint_invoice_and_retry_printer_queue_without_touching_icv(self):

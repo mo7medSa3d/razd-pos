@@ -55,14 +55,18 @@ class RazdV45GrowthTests(unittest.TestCase):
                 "user_id": ob["user_id"], "shift_id": ob["shift_id"],
                 "items": [{"product_id": bar_item["id"], "qty_milli": 1000, "unit_price_minor": bar_item["price_minor"], "name_ar": bar_item["name_ar"], "notes": "بدون سكر"}],
                 "payments": [{"method": "CASH", "amount_minor": total_with_vat}],
+                "order_type": "DINE_IN", "table_no": "T-07",
             },
         )
         self.assertEqual(chk.status_code, 200)
         self.assertEqual(client.get("/kds").status_code, 200)
+        invoice = client.get(f"/api/invoices/{chk.json()['id']}").json()["invoice"]
+        self.assertEqual((invoice["order_type"], invoice["table_no"]), ("DINE_IN", "T-07"))
 
         orders = client.get("/api/kds/orders?station=BAR").json()
         self.assertEqual(len(orders), 1)
         self.assertEqual(orders[0]["items"][0]["notes"], "بدون سكر")
+        self.assertEqual((orders[0]["order_type"], orders[0]["table_no"]), ("DINE_IN", "T-07"))
         self.assertEqual(client.post(f"/api/kds/{orders[0]['id']}/ready").status_code, 200)
         self.assertEqual(client.get("/api/kds/orders?station=BAR").json(), [])
 

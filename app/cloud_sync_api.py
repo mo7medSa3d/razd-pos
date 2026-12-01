@@ -168,7 +168,9 @@ def create_cloud_app(
     admin_key: str | None = None,
     sync_token: str | None = None,
 ) -> FastAPI:
-    settings = load_settings(require_cloud_admin=(admin_key is None))
+    # Always validate production cloud credentials at startup; explicit test-time key
+    # overrides must not bypass the tenant-token map requirement.
+    settings = load_settings(require_cloud_admin=True)
     configure_logging(settings.log_level)
 
     db_lock = threading.Lock()
@@ -206,9 +208,13 @@ def create_cloud_app(
     install_security_middleware(app, settings)
 
     priv_key, pub_key = _load_or_create_signing_keys(conn)
-    # shortcut: single static admin key from env; upgrade to per-reseller JWT/API keys when onboarding external distributors
     expected_admin_key = admin_key or settings.cloud_admin_key
-    expected_sync_token = sync_token if sync_token is not None else settings.cloud_sync_token
+    expected_tenant_sync_tokens = dict(settings.cloud_tenant_sync_tokens)
+    if sync_token is not None:
+        if len(expected_tenant_sync_tokens) != 1:
+            raise ValueError("SYNC_TOKEN_OVERRIDE_REQUIRES_EXACTLY_ONE_CONFIGURED_TENANT")
+        only_tenant = next(iter(expected_tenant_sync_tokens))
+        expected_tenant_sync_tokens[only_tenant] = sync_token.strip()
 
     app.state.conn = conn
     app.state.settings = settings
@@ -221,10 +227,14 @@ def create_cloud_app(
         if not hmac.compare_digest(x_admin_key, expected_admin_key):
             raise HTTPException(status_code=401, detail="UNAUTHORIZED_ADMIN_KEY")
 
-    def _require_sync_token(x_sync_token: str = Header("", alias="X-Sync-Token")) -> None:
-        if settings.is_production and not expected_sync_token:
-            raise HTTPException(status_code=503, detail="SYNC_TOKEN_NOT_CONFIGURED")
-        if expected_sync_token and not hmac.compare_digest(x_sync_token, expected_sync_token):
+    def _require_sync_token(
+        x_sync_token: str = Header("", alias="X-Sync-Token"),
+        x_tenant_id: str = Header("", alias="X-Tenant-Id"),
+    ) -> None:
+        if not expected_tenant_sync_tokens:
+            raise HTTPException(status_code=503, detail="TENANT_SYNC_CREDENTIALS_NOT_CONFIGURED")
+        expected = expected_tenant_sync_tokens.get(x_tenant_id.strip())
+        if not expected or not hmac.compare_digest(x_sync_token, expected):
             raise HTTPException(status_code=401, detail="INVALID_SYNC_TOKEN")
 
     if not _supports_lifespan:

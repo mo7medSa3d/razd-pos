@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 os.environ.setdefault("POS_DB_PATH", ":memory:")
 
 from app.local_pos_api import create_local_app
+from core.accounting import render_a4_tax_invoice_html
 from core.catalog import upsert_product
 from core.checkout import CartItem, CheckoutError, SaleRequest, TenderPayment, finalize_sale, issue_credit_note, issue_partial_credit_note, upsert_coupon
 from core.config import load_settings
@@ -22,7 +23,7 @@ from core.db import open_database, run_migrations
 from core.inventory import finalize_stocktake, record_stocktake_count, start_stocktake
 from core.printer import tcp_printer_transport
 from core.reports import get_pnl_summary
-from core.shifts import create_user, open_shift
+from core.shifts import close_shift_blind, create_user, open_shift
 from core.tax import PermanentTaxRejection, drain_tax_outbox, eta_http_submitter, zatca_http_submitter
 
 
@@ -109,7 +110,88 @@ class RazdAuditFixTests(unittest.TestCase):
         with self.assertRaisesRegex(CheckoutError, "ALREADY_CREDITED"):
             issue_partial_credit_note(conn, orig_invoice_id=inv2.id, return_items=[{"invoice_item_id": item2_id, "qty_milli": 1000}], reason="مكرر", user_id=uid)
 
-    def test_03_zatca_ubl21_and_eta_buyer_itemdata_and_permanent_rejection_skip(self):
+    def test_03_partial_credit_note_defaults_to_original_credit_tender(self):
+        conn, uid, sid = _setup_db("KSA")
+        self.addCleanup(conn.close)
+        pid = upsert_product(conn, sku="CREDIT-RETURN", name_ar="حاسوب", price_minor=10000, cost_minor=4000, stock_milli=10000)
+        cid = upsert_customer(conn, name="عميل آجل", phone="0502222222", credit_limit_minor=50000)
+        invoice = finalize_sale(
+            conn,
+            SaleRequest(
+                uid,
+                sid,
+                [CartItem(pid, 2000, 10000, "حاسوب")],
+                [TenderPayment("CREDIT", 23000)],
+                customer_id=cid,
+            ),
+        )
+        invoice_item_id = conn.execute(
+            "SELECT id FROM invoice_items WHERE invoice_id = ?",
+            (invoice.id,),
+        ).fetchone()["id"]
+        credit_note = issue_partial_credit_note(
+            conn,
+            orig_invoice_id=invoice.id,
+            return_items=[{"invoice_item_id": invoice_item_id, "qty_milli": 1000}],
+            reason="مرتجع جزئي آجل",
+            user_id=uid,
+            shift_id=sid,
+        )
+        stored = conn.execute("SELECT refund_method FROM invoices WHERE id = ?", (credit_note.id,)).fetchone()
+        self.assertEqual(stored["refund_method"], "CREDIT")
+        self.assertEqual(
+            conn.execute("SELECT credit_balance_minor FROM customers WHERE id = ?", (cid,)).fetchone()["credit_balance_minor"],
+            11500,
+        )
+        journal = conn.execute(
+            "SELECT id FROM journal_entries WHERE ref_type = 'POS_CREDIT_NOTE' AND ref_id = ?",
+            (credit_note.id,),
+        ).fetchone()
+        self.assertIsNotNone(journal)
+        receivable = conn.execute(
+            "SELECT debit_minor, credit_minor FROM journal_lines WHERE entry_id = ? AND account_code = '1100'",
+            (journal["id"],),
+        ).fetchone()
+        self.assertEqual((receivable["debit_minor"], receivable["credit_minor"]), (0, 11500))
+        report = close_shift_blind(
+            conn,
+            shift_id=sid,
+            declared_cash_minor=10000,
+            declared_card_minor=0,
+            declared_instapay_minor=0,
+        )
+        self.assertEqual(report.expected_credit_minor, 11500)
+        self.assertEqual(report.total_sales_minor, 11500)
+
+    def test_04_invoice_html_allocates_line_discount_and_vat_without_losing_minor_units(self):
+        conn, uid, sid = _setup_db("KSA")
+        self.addCleanup(conn.close)
+        first = upsert_product(conn, sku="HTML-1", name_ar="سلعة أولى", price_minor=1000, stock_milli=5000)
+        second = upsert_product(conn, sku="HTML-2", name_ar="سلعة ثانية", price_minor=2000, stock_milli=5000)
+        invoice = finalize_sale(
+            conn,
+            SaleRequest(
+                uid,
+                sid,
+                [CartItem(first, 1000, 1000, "سلعة أولى"), CartItem(second, 1000, 2000, "سلعة ثانية")],
+                [TenderPayment("CASH", 3163)],
+                discount_minor=250,
+            ),
+        )
+        saved = conn.execute(
+            "SELECT SUM(discount_minor) AS discounts, SUM(line_total_minor) AS net FROM invoice_items WHERE invoice_id = ?",
+            (invoice.id,),
+        ).fetchone()
+        self.assertEqual((saved["discounts"], saved["net"]), (250, 2750))
+        html = render_a4_tax_invoice_html(conn, invoice.id)
+        self.assertIn("الخصم / Discount", html)
+        self.assertIn("0.83", html)
+        self.assertIn("1.67", html)
+        self.assertIn("1.38", html)
+        self.assertIn("2.75", html)
+        self.assertIn("31.63 SAR", html)
+
+    def test_05_zatca_ubl21_and_eta_buyer_itemdata_and_permanent_rejection_skip(self):
         conn, uid, sid = _setup_db("KSA")
         self.addCleanup(conn.close)
         pid = upsert_product(conn, sku="K1", name_ar="قهوة", price_minor=1000, stock_milli=10000)
@@ -117,6 +199,8 @@ class RazdAuditFixTests(unittest.TestCase):
         inv2 = finalize_sale(conn, SaleRequest(uid, sid, [CartItem(pid, 1000, 1000, "قهوة")], [TenderPayment("CASH", 1150)]))
         self.assertIn("cac:InvoiceLine", inv1.tax_payload)
         self.assertIn("cbc:ProfileID", inv1.tax_payload)
+        self.assertIn("<cbc:ID>QR</cbc:ID>", inv1.tax_payload)
+        self.assertIn(inv1.qr_code, inv1.tax_payload)
 
         # Permanent rejection on inv1 should NOT block inv2
         def _submit(inv_id, _icv, _c, _p):
@@ -139,7 +223,7 @@ class RazdAuditFixTests(unittest.TestCase):
         self.assertEqual(eta_doc["buyer"]["id"], "29801011234567")
         self.assertEqual(len(eta_doc["itemData"]), 1)
 
-    def test_04_stocktake_preserves_live_sales_and_riyadh_timezone_pnl(self):
+    def test_06_stocktake_preserves_live_sales_and_riyadh_timezone_pnl(self):
         conn, uid, sid = _setup_db("KSA")
         self.addCleanup(conn.close)
         pid = upsert_product(conn, sku="ST1", name_ar="عصير", price_minor=1000, stock_milli=10000)
@@ -160,7 +244,7 @@ class RazdAuditFixTests(unittest.TestCase):
         pnl = get_pnl_summary(conn, date_from="2026-05-11", date_to="2026-05-11")
         self.assertEqual(pnl["invoices_count"], 1)
 
-    def test_05_mocked_zatca_eta_and_tcp_printer_transports_and_import_limit(self):
+    def test_07_mocked_zatca_eta_and_tcp_printer_transports_and_import_limit(self):
         seen_urls = []
 
         def _fake_urlopen(req, timeout=10.0):
@@ -200,9 +284,9 @@ class RazdAuditFixTests(unittest.TestCase):
         t.join(timeout=2)
         self.assertEqual(received, [b"@TEST"])
 
-        # Cloud sync token required in production
+        # The production cloud service requires a unique tenant-scoped token map.
         with patch.dict(os.environ, {"RAZD_ENV": "production", "CLOUD_ADMIN_KEY": "prod-super-secret-key-2026"}, clear=True):
-            with self.assertRaisesRegex(ValueError, "CLOUD_SYNC_TOKEN"):
+            with self.assertRaisesRegex(ValueError, "CLOUD_TENANT_SYNC_TOKENS"):
                 load_settings(require_cloud_admin=True)
 
         # Bulk import > 5 MB rejected with 413

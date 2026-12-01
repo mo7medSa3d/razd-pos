@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import base64
+import json
 import os
 from pathlib import Path
+import socket
 import sqlite3
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -88,12 +91,38 @@ class ConfigReadinessTests(unittest.TestCase):
 
         with patch.dict(
             os.environ,
-            {"RAZD_ENV": "production", "CLOUD_ADMIN_KEY": "prod-super-secret-key-2026", "CLOUD_SYNC_TOKEN": "prod-sync-token-secret-2026"},
+            {
+                "RAZD_ENV": "production",
+                "CLOUD_ADMIN_KEY": "prod-super-secret-key-2026",
+                "CLOUD_SYNC_TOKEN": "prod-sync-token-secret-2026",
+                "CLOUD_TENANT_SYNC_TOKENS": '{"t-1":"prod-sync-token-secret-2026"}',
+            },
             clear=True,
         ):
             s = load_settings(require_cloud_admin=True)
             self.assertTrue(s.is_production)
             self.assertEqual(s.cloud_admin_key, "prod-super-secret-key-2026")
+
+    def test_cloud_startup_requires_tenant_tokens_even_with_admin_override(self):
+        with patch.dict(
+            os.environ,
+            {"RAZD_ENV": "production", "CLOUD_ADMIN_KEY": "production-admin-key-that-is-long"},
+            clear=True,
+        ):
+            with self.assertRaisesRegex(ValueError, "CLOUD_TENANT_SYNC_TOKENS"):
+                create_cloud_app(":memory:", admin_key="test-admin-override")
+
+        with patch.dict(
+            os.environ,
+            {
+                "RAZD_ENV": "production",
+                "CLOUD_ADMIN_KEY": "production-admin-key-that-is-long",
+                "CLOUD_TENANT_SYNC_TOKENS": '{"tenant-1":"tenant-secret-value-long-enough"," tenant-1 ":"another-secret-value-long-enough"}',
+            },
+            clear=True,
+        ):
+            with self.assertRaisesRegex(ValueError, "duplicate tenant ID"):
+                load_settings(require_cloud_admin=True)
 
     def test_cors_origins_defaults_by_env(self):
         with patch.dict(os.environ, {"RAZD_ENV": "development"}, clear=True):
@@ -230,19 +259,21 @@ class ApiReadinessTests(unittest.TestCase):
         self.assertEqual(r.json()["detail"], "ADMIN_KEY_NOT_CONFIGURED")
 
     def test_cloud_sync_token_enforcement(self):
-        cloud = TestClient(self._make_cloud({"CLOUD_SYNC_TOKEN": "sync-secret-999"}))
+        token = "sync-secret-for-t-1-2026"
+        cloud = TestClient(self._make_cloud({"CLOUD_TENANT_SYNC_TOKENS": json.dumps({"t-1": token})}))
         payload = {"terminal_id": "POS-01", "invoices": []}
 
         for bad_headers in (
             {"X-Tenant-Id": "t-1"},
             {"X-Tenant-Id": "t-1", "X-Sync-Token": "wrong-token"},
+            {"X-Tenant-Id": "other-tenant", "X-Sync-Token": token},
         ):
             r_push = cloud.post("/v1/sync/push", headers=bad_headers, json=payload)
             self.assertEqual((r_push.status_code, r_push.json()["detail"]), (401, "INVALID_SYNC_TOKEN"))
             r_sum = cloud.get("/v1/sync/summary", headers=bad_headers)
             self.assertEqual((r_sum.status_code, r_sum.json()["detail"]), (401, "INVALID_SYNC_TOKEN"))
 
-        good_headers = {"X-Tenant-Id": "t-1", "X-Sync-Token": "sync-secret-999"}
+        good_headers = {"X-Tenant-Id": "t-1", "X-Sync-Token": token}
         self.assertEqual(cloud.post("/v1/sync/push", headers=good_headers, json=payload).status_code, 200)
         self.assertEqual(cloud.get("/v1/sync/summary", headers=good_headers).status_code, 200)
 
@@ -411,7 +442,87 @@ class CoreBoundaryGuardsTests(unittest.TestCase):
         self.addCleanup(conn.close)
         with patch.dict(os.environ, {"RAZD_ENV": "production"}, clear=True):
             with self.assertRaisesRegex(CommercialError, "ECR_NOT_CONFIGURED"):
-                initiate_terminal_payment(conn, provider="GEIDEA_ECR", amount_minor=5000)
+                initiate_terminal_payment(conn, provider="GEIDEA_ECR", amount_minor=5000, request_key="prod-ecr-test")
+
+    def test_terminal_request_key_is_replay_safe_and_binds_amount(self):
+        conn, _, _ = _setup_configured_db()
+        self.addCleanup(conn.close)
+        with patch.dict(os.environ, {"RAZD_ENV": "development", "RAZD_ECR_HOST": ""}, clear=False):
+            first = initiate_terminal_payment(
+                conn, provider="GEIDEA_ECR", amount_minor=5000, request_key="ecr-replay-1"
+            )
+            replay = initiate_terminal_payment(
+                conn, provider="GEIDEA_ECR", amount_minor=5000, request_key="ecr-replay-1"
+            )
+            self.assertEqual(first["status"], "APPROVED")
+            self.assertEqual(first["mode"], "SIMULATED")
+            self.assertEqual(replay["transaction_id"], first["transaction_id"])
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM terminal_transactions").fetchone()[0],
+                1,
+            )
+            with self.assertRaisesRegex(CommercialError, "TERMINAL_IDEMPOTENCY_CONFLICT"):
+                initiate_terminal_payment(
+                    conn, provider="GEIDEA_ECR", amount_minor=6000, request_key="ecr-replay-1"
+                )
+
+    def test_live_ecr_bridge_echoes_amount_and_correlation_reference(self):
+        conn, _, _ = _setup_configured_db()
+        self.addCleanup(conn.close)
+
+        def fake_bridge(*, wrong_amount: bool = False) -> tuple[int, threading.Thread]:
+            listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            port = listener.getsockname()[1]
+
+            def serve() -> None:
+                with listener:
+                    client, _ = listener.accept()
+                    with client:
+                        client.settimeout(2)
+                        with client.makefile("rb") as stream:
+                            request = json.loads(stream.readline().decode("utf-8"))
+                        response = {
+                            "status": "APPROVED",
+                            "amount_minor": request["amount_minor"] + (1 if wrong_amount else 0),
+                            "ref": request["ref"],
+                            "rrn": "123456789012",
+                            "auth_code": "A1B2C3",
+                            "card_scheme": "MADA",
+                            "masked_pan": "**** 1234",
+                        }
+                        client.sendall(json.dumps(response).encode("utf-8") + b"\n")
+
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            return port, thread
+
+        port, thread = fake_bridge()
+        with patch.dict(os.environ, {
+            "RAZD_ENV": "production", "RAZD_ECR_HOST": "127.0.0.1", "RAZD_ECR_PORT": str(port),
+        }, clear=False):
+            approved = initiate_terminal_payment(
+                conn, provider="GEIDEA_ECR", amount_minor=7800, request_key="live-ecr-ok"
+            )
+        thread.join(timeout=3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual((approved["status"], approved["mode"], approved["amount_minor"]), ("APPROVED", "LIVE_TCP", 7800))
+
+        bad_port, bad_thread = fake_bridge(wrong_amount=True)
+        with patch.dict(os.environ, {
+            "RAZD_ENV": "production", "RAZD_ECR_HOST": "127.0.0.1", "RAZD_ECR_PORT": str(bad_port),
+        }, clear=False):
+            with self.assertRaisesRegex(CommercialError, "ECR_RESULT_UNKNOWN_CHECK_TERMINAL"):
+                initiate_terminal_payment(
+                    conn, provider="GEIDEA_ECR", amount_minor=7800, request_key="live-ecr-wrong-amount"
+                )
+        bad_thread.join(timeout=3)
+        self.assertFalse(bad_thread.is_alive())
+        self.assertEqual(
+            conn.execute("SELECT status FROM terminal_transactions WHERE request_key = 'live-ecr-wrong-amount'").fetchone()["status"],
+            "UNKNOWN",
+        )
 
     def test_preflight_blocks_insecure_production_defaults_and_passes_hardened_env(self):
         from scripts.preflight_check import run_preflight
@@ -427,11 +538,24 @@ class CoreBoundaryGuardsTests(unittest.TestCase):
             "POS_REQUIRE_AUTH": "1",
             "CLOUD_ADMIN_KEY": "a" * 32,
             "CLOUD_SYNC_TOKEN": "b" * 32,
+            "CLOUD_TENANT_SYNC_TOKENS": json.dumps({"tenant-1": "b" * 32}),
             "RAZD_KEYSTORE_PASS": "c" * 24,
             "CORS_ORIGINS": "https://pos.razd.sa",
         })
         self.assertTrue(good["ok"])
         self.assertEqual(good["failures"], [])
+
+        bad_map = run_preflight({
+            "RAZD_ENV": "production",
+            "POS_REQUIRE_AUTH": "1",
+            "CLOUD_ADMIN_KEY": "a" * 32,
+            "CLOUD_SYNC_TOKEN": "b" * 32,
+            "CLOUD_TENANT_SYNC_TOKENS": '{"tenant-1":"b-value-that-is-long-enough"," tenant-1 ":"another-long-enough-secret"}',
+            "RAZD_KEYSTORE_PASS": "c" * 24,
+            "CORS_ORIGINS": "https://pos.razd.sa",
+        })
+        self.assertFalse(bad_map["ok"])
+        self.assertTrue(any("CLOUD_TENANT_SYNC_TOKENS" in failure for failure in bad_map["failures"]))
 
     def test_v71_api_ui_response_contracts_and_concurrency(self):
         from concurrent.futures import ThreadPoolExecutor
@@ -457,7 +581,8 @@ class CoreBoundaryGuardsTests(unittest.TestCase):
         self.assertIn("total_wht_minor", wht.json())
 
         ec = client.post("/api/integrations/ecommerce/salla", json={"external_order_id": "TEST-1", "items": []})
-        self.assertEqual(ec.status_code, 200)
+        self.assertEqual(ec.status_code, 400)
+        self.assertEqual(ec.json()["detail"], "EMPTY_WEBHOOK_ITEMS")
 
         # Concurrency check: parallel reads + writes through _db_guard
         def _hit(i: int) -> int:

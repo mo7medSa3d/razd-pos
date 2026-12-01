@@ -172,10 +172,13 @@ async function loadOrders() {
         return `<div class="item"><span class="qty-badge num">${q}×</span><div><span class="item-name">${esc(it.name_ar)}</span>${it.notes ? `<span class="note">${esc(it.notes)}</span>` : ''}</div></div>`;
       }).join('');
       const hint = idx < 9 ? ` <span class="kbd-hint num">[${idx + 1}]</span>` : '';
+      const serviceLabel = o.order_type === 'DINE_IN'
+        ? `طاولة ${esc(o.table_no || '—')}`
+        : o.order_type === 'DELIVERY' ? 'توصيل' : '';
       return `<article class="card ${cls}">
         <div class="sla-bar" aria-hidden="true"></div>
         <div class="card-head">
-          <div><span class="card-title num">#${esc(o.icv)}</span> <span class="st-badge">${esc(ST_AR[o.station] || o.station)}</span></div>
+          <div><span class="card-title num">#${esc(o.icv)}</span> <span class="st-badge">${esc(ST_AR[o.station] || o.station)}</span>${serviceLabel ? ` <span class="st-badge">${serviceLabel}</span>` : ''}</div>
           <span class="timer num">${mins} د</span>
         </div>
         <div class="card-body">${items}</div>

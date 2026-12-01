@@ -31,10 +31,14 @@ DEFAULT_COA: tuple[tuple[str, str, str, str], ...] = (
 
 
 def ensure_default_coa(conn: sqlite3.Connection) -> None:
+    """Ensure the chart exists without leaking a transaction into a later operation."""
+    owned_transaction = not conn.in_transaction
     conn.executemany(
         "INSERT OR IGNORE INTO accounts (code, name_ar, name_en, account_type) VALUES (?, ?, ?, ?)",
         DEFAULT_COA,
     )
+    if owned_transaction:
+        conn.commit()
 
 
 def _assert_period_open(conn: sqlite3.Connection, ts: str) -> None:
@@ -84,6 +88,97 @@ def post_journal_entry(
     if commit:
         conn.commit()
     return eid
+
+
+def post_pos_sale_journal(
+    conn: sqlite3.Connection,
+    *,
+    invoice_id: str,
+    payment_lines: list[tuple[str, int]],
+    net_sales_minor: int,
+    vat_minor: int,
+    cogs_minor: int,
+    created_at: str,
+) -> str | None:
+    """Record a POS sale, VAT liability, tender settlement, and inventory/COGS atomically."""
+    settlement_accounts = {
+        "CASH": "1010",
+        "CARD_MADA": "1020",
+        "INSTAPAY": "1020",
+        "WALLET": "2300",
+        "CREDIT": "1100",
+    }
+    grouped: dict[str, int] = {}
+    for method, amount in payment_lines:
+        method = str(method).upper()
+        amount = int(amount)
+        if method not in settlement_accounts or amount <= 0:
+            raise ValueError("INVALID_POS_TENDER")
+        code = settlement_accounts[method]
+        grouped[code] = grouped.get(code, 0) + amount
+    net = int(net_sales_minor)
+    vat = int(vat_minor)
+    cogs = int(cogs_minor)
+    if net < 0 or vat < 0 or cogs < 0 or sum(grouped.values()) != net + vat:
+        raise ValueError("POS_SALE_JOURNAL_TOTAL_MISMATCH")
+    lines = [(code, amount, 0) for code, amount in sorted(grouped.items())]
+    if net:
+        lines.append(("4010", 0, net))
+    if vat:
+        lines.append(("2100", 0, vat))
+    if cogs:
+        lines.extend((("5010", cogs, 0), ("1200", 0, cogs)))
+    return post_journal_entry(
+        conn,
+        ref_type="POS_SALE",
+        ref_id=invoice_id,
+        memo=f"مبيعات نقطة البيع {invoice_id[:8]}",
+        lines=lines,
+        created_at=created_at,
+    )
+
+
+def post_pos_credit_note_journal(
+    conn: sqlite3.Connection,
+    *,
+    credit_note_id: str,
+    net_sales_minor: int,
+    vat_minor: int,
+    cogs_minor: int,
+    refund_method: str,
+    created_at: str,
+) -> str | None:
+    """Reverse POS revenue/VAT and recognize the refund and returned inventory."""
+    settlement_accounts = {
+        "CASH": "1010",
+        "CARD_MADA": "1020",
+        "INSTAPAY": "1020",
+        "WALLET": "2300",
+        "CREDIT": "1100",
+    }
+    method = str(refund_method).upper()
+    if method not in settlement_accounts:
+        raise ValueError("INVALID_REFUND_METHOD")
+    net = int(net_sales_minor)
+    vat = int(vat_minor)
+    cogs = int(cogs_minor)
+    total = net + vat
+    if net < 0 or vat < 0 or cogs < 0 or total <= 0:
+        raise ValueError("INVALID_CREDIT_NOTE_TOTAL")
+    lines = [("4020", net, 0)] if net else []
+    if vat:
+        lines.append(("2100", vat, 0))
+    lines.append((settlement_accounts[method], 0, total))
+    if cogs:
+        lines.extend((("1200", cogs, 0), ("5010", 0, cogs)))
+    return post_journal_entry(
+        conn,
+        ref_type="POS_CREDIT_NOTE",
+        ref_id=credit_note_id,
+        memo=f"مرتجعات نقطة البيع {credit_note_id[:8]}",
+        lines=lines,
+        created_at=created_at,
+    )
 
 
 def post_purchase_journal(conn: sqlite3.Connection, po_id: str, net_minor: int, vat_minor: int = 0) -> str | None:
@@ -448,20 +543,29 @@ def render_a4_tax_invoice_html(conn: sqlite3.Connection, invoice_id: str) -> str
     cfg = dict(cfg_row) if cfg_row else {}
     items = conn.execute("SELECT * FROM invoice_items WHERE invoice_id = ?", (invoice_id,)).fetchall()
     cur = cfg.get("currency") or "SAR"
-    vat_bps = int(cfg["vat_bps"]) if cfg.get("vat_bps") is not None else 1500
     title = "إشعار دائن ضريبي / Tax Credit Note" if inv["doc_type"] == "CREDIT_NOTE" else (
         "فاتورة ضريبية / Tax Invoice" if inv["invoice_subtype"] == "B2B" else "فاتورة ضريبية مبسطة / Simplified Tax Invoice"
     )
-    has_vat = bool(int(inv["vat_minor"] or 0))
+    line_nets = [max(0, int(it["line_total_minor"] or 0)) for it in items]
+    vat_total = max(0, int(inv["vat_minor"] or 0))
+    net_total = sum(line_nets)
+    line_vat_allocations = [(vat_total * net) // net_total for net in line_nets] if net_total else [0] * len(line_nets)
+    vat_remainder = vat_total - sum(line_vat_allocations)
+    vat_remainder_order = sorted(
+        range(len(line_nets)),
+        key=lambda idx: (vat_total * line_nets[idx]) % net_total if net_total else 0,
+        reverse=True,
+    )
+    for idx in vat_remainder_order[:vat_remainder]:
+        line_vat_allocations[idx] += 1
     row_parts = []
-    for idx, it in enumerate(items, start=1):
-        line_net = int(it["line_total_minor"] or 0)
-        line_vat = ((line_net * vat_bps + (5000 if line_net >= 0 else -5000)) // 10000) if has_vat else 0
+    for idx, (it, line_net, line_vat) in enumerate(zip(items, line_nets, line_vat_allocations), start=1):
         line_gross = line_net + line_vat
         row_parts.append(
             f"<tr><td class='num center'>{idx}</td><td>{escape(str(it['name_ar'] or ''))}</td>"
             f"<td class='num'>{int(it['qty_milli'] or 0)/1000:g}</td>"
             f"<td class='num'>{int(it['unit_price_minor'] or 0)/100:.2f}</td>"
+            f"<td class='num'>{int(it['discount_minor'] or 0)/100:.2f}</td>"
             f"<td class='num'>{line_vat/100:.2f}</td>"
             f"<td class='num'><strong>{line_gross/100:.2f}</strong></td></tr>"
         )
@@ -524,7 +628,7 @@ def render_a4_tax_invoice_html(conn: sqlite3.Connection, invoice_id: str) -> str
     </div>
   </div>
   <table>
-    <thead><tr><th class="center">#</th><th>الصنف / Item</th><th>الكمية / Qty</th><th>السعر / Price</th><th>الضريبة / VAT</th><th>الإجمالي / Total</th></tr></thead>
+    <thead><tr><th class="center">#</th><th>الصنف / Item</th><th>الكمية / Qty</th><th>السعر / Price</th><th>الخصم / Discount</th><th>الضريبة / VAT</th><th>الإجمالي / Total</th></tr></thead>
     <tbody>{rows_html}</tbody>
   </table>
   <div class="bottom-grid">
@@ -725,30 +829,69 @@ def reconcile_bank_statement(
     bank_fee_minor: int = 0,
     matched_journal_id: str | None = None,
 ) -> dict:
-    """Reconciles a bank/Mada settlement line and posts any bank merchant fee to 5200."""
+    """Record a settlement as unmatched, mismatched, or reconciled against account 1020."""
+    clean_date = (statement_date or "").strip()
+    clean_reference = (reference or "").strip()[:128]
     if bank_amount_minor <= 0 or bank_fee_minor < 0:
         raise ValueError("INVALID_BANK_STATEMENT_AMOUNT")
+    try:
+        datetime.fromisoformat(clean_date.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("INVALID_STATEMENT_DATE") from exc
+
     rec_id = str(uuid.uuid4())
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     started_tx = not conn.in_transaction
     if started_tx:
         conn.execute("BEGIN IMMEDIATE")
+    status = "UNMATCHED"
+    matched_amount: int | None = None
+    variance: int | None = None
     try:
+        if matched_journal_id:
+            journal = conn.execute(
+                "SELECT id FROM journal_entries WHERE id = ?",
+                (matched_journal_id,),
+            ).fetchone()
+            if not journal:
+                raise ValueError("JOURNAL_ENTRY_NOT_FOUND")
+            already_reconciled = conn.execute(
+                "SELECT 1 FROM bank_reconciliations WHERE matched_journal_id = ? AND status = 'RECONCILED' LIMIT 1",
+                (matched_journal_id,),
+            ).fetchone()
+            if already_reconciled:
+                raise ValueError("JOURNAL_ALREADY_RECONCILED")
+            matched_row = conn.execute(
+                """
+                SELECT COALESCE(SUM(debit_minor - credit_minor), 0) AS amount
+                FROM journal_lines WHERE entry_id = ? AND account_code = '1020'
+                """,
+                (matched_journal_id,),
+            ).fetchone()
+            matched_amount = int(matched_row["amount"] or 0)
+            variance = int(bank_amount_minor) + int(bank_fee_minor) - matched_amount
+            status = "RECONCILED" if variance == 0 and matched_amount > 0 else "MISMATCHED"
+
         conn.execute(
             """
-            INSERT INTO bank_reconciliations (id, statement_date, reference, bank_amount_minor, bank_fee_minor, matched_journal_id, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, 'RECONCILED', ?)
+            INSERT INTO bank_reconciliations (
+                id, statement_date, reference, bank_amount_minor, bank_fee_minor,
+                matched_journal_id, matched_amount_minor, variance_minor, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (rec_id, statement_date, (reference or "").strip(), int(bank_amount_minor), int(bank_fee_minor), matched_journal_id, ts),
+            (
+                rec_id, clean_date, clean_reference, int(bank_amount_minor), int(bank_fee_minor),
+                matched_journal_id, matched_amount, variance, status, ts,
+            ),
         )
-        if bank_fee_minor > 0:
+        if status == "RECONCILED" and bank_fee_minor > 0:
             post_journal_entry(
                 conn,
                 ref_type="BANK_FEE",
                 ref_id=rec_id,
-                memo=f"عمولة تسوية بنكية {reference}",
+                memo=f"عمولة تسوية بنكية {clean_reference}",
                 lines=[("5200", int(bank_fee_minor), 0), ("1020", 0, int(bank_fee_minor))],
-                created_at=statement_date + "T12:00:00Z" if len(statement_date) == 10 else statement_date,
+                created_at=clean_date + "T12:00:00Z" if len(clean_date) == 10 else clean_date,
             )
         if started_tx:
             conn.commit()
@@ -756,4 +899,36 @@ def reconcile_bank_statement(
         if started_tx:
             conn.rollback()
         raise
-    return {"reconciliation_id": rec_id, "status": "RECONCILED", "bank_amount_minor": int(bank_amount_minor), "bank_fee_minor": int(bank_fee_minor)}
+    return {
+        "reconciliation_id": rec_id,
+        "status": status,
+        "bank_amount_minor": int(bank_amount_minor),
+        "bank_fee_minor": int(bank_fee_minor),
+        "settlement_gross_minor": int(bank_amount_minor) + int(bank_fee_minor),
+        "matched_journal_id": matched_journal_id,
+        "matched_amount_minor": matched_amount,
+        "variance_minor": variance,
+    }
+
+
+def list_bank_reconciliation_candidates(conn: sqlite3.Connection, *, limit: int = 100) -> list[dict]:
+    """Return unmatched positive clearing entries that can be attached to a bank line."""
+    limit = max(1, min(int(limit), 500))
+    rows = conn.execute(
+        """
+        SELECT je.id, je.created_at, je.memo,
+               SUM(jl.debit_minor - jl.credit_minor) AS settlement_amount_minor
+        FROM journal_entries je
+        JOIN journal_lines jl ON jl.entry_id = je.id AND jl.account_code = '1020'
+        WHERE NOT EXISTS (
+            SELECT 1 FROM bank_reconciliations br
+            WHERE br.matched_journal_id = je.id AND br.status = 'RECONCILED'
+        )
+        GROUP BY je.id, je.created_at, je.memo
+        HAVING SUM(jl.debit_minor - jl.credit_minor) > 0
+        ORDER BY je.created_at DESC, je.id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    return [dict(row) for row in rows]

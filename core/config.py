@@ -1,7 +1,7 @@
 """Runtime configuration, .env loading, startup validation, and structured JSON logging."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import hmac
 import json
@@ -55,6 +55,7 @@ class Settings:
     cloud_db_path: str = "cloud_sync.db"
     cloud_admin_key: str | None = None
     cloud_sync_token: str | None = None
+    cloud_tenant_sync_tokens: dict[str, str] = field(default_factory=dict)
     cors_origins: tuple[str, ...] = DEV_CORS_ORIGINS
     log_level: str = "INFO"
     pos_host: str = "127.0.0.1"
@@ -102,6 +103,30 @@ def load_settings(*, require_cloud_admin: bool = False) -> Settings:
     cloud_port = _parse_port("CLOUD_PORT", 8100)
     cloud_admin_key = _optional_str("CLOUD_ADMIN_KEY")
     cloud_sync_token = _optional_str("CLOUD_SYNC_TOKEN")
+    raw_tenant_tokens = os.environ.get("CLOUD_TENANT_SYNC_TOKENS", "").strip()
+    cloud_tenant_sync_tokens: dict[str, str] = {}
+    if raw_tenant_tokens:
+        try:
+            parsed_tokens = json.loads(raw_tenant_tokens)
+        except json.JSONDecodeError as exc:
+            raise ConfigError("CLOUD_TENANT_SYNC_TOKENS must be a JSON object mapping tenant IDs to tokens.") from exc
+        if not isinstance(parsed_tokens, dict):
+            raise ConfigError("CLOUD_TENANT_SYNC_TOKENS must be a JSON object mapping tenant IDs to tokens.")
+        for tenant_id, token in parsed_tokens.items():
+            clean_tenant = str(tenant_id).strip()
+            if not isinstance(token, str):
+                raise ConfigError("CLOUD_TENANT_SYNC_TOKENS values must be strings.")
+            clean_token = token.strip()
+            if (
+                not clean_tenant
+                or len(clean_tenant) > 128
+                or not clean_token
+                or clean_tenant in cloud_tenant_sync_tokens
+            ):
+                raise ConfigError("CLOUD_TENANT_SYNC_TOKENS contains an invalid or duplicate tenant ID or empty token.")
+            cloud_tenant_sync_tokens[clean_tenant] = clean_token
+        if len(set(cloud_tenant_sync_tokens.values())) != len(cloud_tenant_sync_tokens):
+            raise ConfigError("CLOUD_TENANT_SYNC_TOKENS must use a distinct secret for each tenant.")
 
     raw_cors = os.environ.get("CORS_ORIGINS", "").strip()
     if raw_cors:
@@ -118,6 +143,7 @@ def load_settings(*, require_cloud_admin: bool = False) -> Settings:
         cloud_db_path=os.environ.get("CLOUD_DB_PATH", "cloud_sync.db").strip() or "cloud_sync.db",
         cloud_admin_key=cloud_admin_key,
         cloud_sync_token=cloud_sync_token,
+        cloud_tenant_sync_tokens=cloud_tenant_sync_tokens,
         cors_origins=cors_origins,
         log_level=log_level,
         pos_host=os.environ.get("POS_HOST", "127.0.0.1").strip() or "127.0.0.1",
@@ -147,9 +173,14 @@ def load_settings(*, require_cloud_admin: bool = False) -> Settings:
                     "CLOUD_ADMIN_KEY must be set to a non-default secret of at least 16 characters "
                     "when RAZD_ENV=production."
                 )
-            if not settings.cloud_sync_token or len(settings.cloud_sync_token) < 16:
+            if not settings.cloud_tenant_sync_tokens:
                 raise ConfigError(
-                    "CLOUD_SYNC_TOKEN must be set to a secret of at least 16 characters "
+                    "CLOUD_TENANT_SYNC_TOKENS must map each tenant ID to a unique secret "
+                    "when RAZD_ENV=production."
+                )
+            if any(len(token) < 16 for token in settings.cloud_tenant_sync_tokens.values()):
+                raise ConfigError(
+                    "Every CLOUD_TENANT_SYNC_TOKENS secret must be at least 16 characters "
                     "when RAZD_ENV=production."
                 )
 

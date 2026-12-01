@@ -113,37 +113,120 @@ def set_price_list_item(
     return {"price_list_id": price_list_id, "product_id": product_id, "fixed_price_minor": int(fixed_price_minor), "min_qty_milli": int(min_qty_milli)}
 
 
+def resolve_sale_price(
+    conn: sqlite3.Connection,
+    *,
+    product_id: str,
+    price_list_id: str | None = None,
+    qty_milli: int = 1000,
+    variant_id: str | None = None,
+    uom_id: str | None = None,
+) -> dict:
+    """Resolve the authoritative per-base-unit price and display name for a sale line."""
+    if int(qty_milli) <= 0:
+        raise CommercialError("INVALID_QTY")
+    if variant_id and uom_id:
+        raise CommercialError("INVALID_SALE_UNIT")
+    prod = conn.execute(
+        "SELECT id, name_ar, price_minor, active FROM products WHERE id = ?",
+        (product_id,),
+    ).fetchone()
+    if not prod or not prod["active"]:
+        raise CommercialError("PRODUCT_NOT_FOUND")
+
+    product_base_price = int(prod["price_minor"])
+    base_price = product_base_price
+    display_name = str(prod["name_ar"])
+    serial_imei = None
+    uom_factor_milli = 1000
+    price_list_qty_milli = int(qty_milli)
+    if variant_id:
+        variant = conn.execute(
+            "SELECT product_id, label, price_minor, serial_imei FROM product_variants WHERE id = ?",
+            (variant_id,),
+        ).fetchone()
+        if not variant or variant["product_id"] != product_id:
+            raise CommercialError("VARIANT_NOT_FOUND")
+        base_price = int(variant["price_minor"])
+        serial_imei = variant["serial_imei"]
+        if variant["label"]:
+            display_name = f"{display_name} ({variant['label']})"
+    elif uom_id:
+        uom = conn.execute(
+            "SELECT product_id, name_ar, factor_milli, price_minor FROM product_uoms WHERE id = ?",
+            (uom_id,),
+        ).fetchone()
+        if not uom or uom["product_id"] != product_id or int(uom["factor_milli"]) <= 0:
+            raise CommercialError("UOM_NOT_FOUND")
+        # A cart line is priced and quantified in the selected pack; inventory remains
+        # in base units and is converted using this server-derived factor at checkout.
+        uom_factor_milli = int(uom["factor_milli"])
+        base_price = int(uom["price_minor"])
+        price_list_qty_milli = (int(qty_milli) * uom_factor_milli + 500) // 1000
+        display_name = f"{display_name} ({uom['name_ar']})"
+
+    source = "VARIANT" if variant_id else "UOM" if uom_id else "BASE"
+    sale_unit_delta = base_price - product_base_price
+    if uom_id:
+        base_pack_price = (product_base_price * uom_factor_milli + 500) // 1000
+        sale_unit_delta = base_price - base_pack_price
+    if price_list_id:
+        pl = conn.execute(
+            "SELECT discount_bps FROM price_lists WHERE id = ? AND active = 1",
+            (price_list_id,),
+        ).fetchone()
+        if not pl:
+            raise CommercialError("PRICE_LIST_NOT_FOUND")
+        item = conn.execute(
+            """
+            SELECT fixed_price_minor FROM price_list_items
+            WHERE price_list_id = ? AND product_id = ? AND min_qty_milli <= ?
+            ORDER BY min_qty_milli DESC LIMIT 1
+            """,
+            (price_list_id, product_id, price_list_qty_milli),
+        ).fetchone()
+        if item:
+            listed_product_price = int(item["fixed_price_minor"])
+            source = "PRICE_LIST_ITEM"
+        else:
+            # Positive discount_bps lowers price; negative discount_bps is a markup.
+            listed_product_price = max(
+                0,
+                (product_base_price * (10000 - int(pl["discount_bps"])) + 5000) // 10000,
+            )
+            source = "PRICE_LIST_RULE"
+        if uom_id:
+            listed_pack_price = (listed_product_price * uom_factor_milli + 500) // 1000
+            base_price = max(0, listed_pack_price + sale_unit_delta)
+        else:
+            base_price = max(0, listed_product_price + sale_unit_delta)
+    return {
+        "product_id": product_id,
+        "unit_price_minor": base_price,
+        "source": source,
+        "name_ar": display_name,
+        "serial_imei": serial_imei,
+        "uom_factor_milli": uom_factor_milli,
+    }
+
+
 def resolve_price_for_list(
     conn: sqlite3.Connection,
     *,
     product_id: str,
     price_list_id: str | None = None,
     qty_milli: int = 1000,
+    variant_id: str | None = None,
+    uom_id: str | None = None,
 ) -> dict:
-    if int(qty_milli) <= 0:
-        raise CommercialError("INVALID_QTY")
-    prod = conn.execute("SELECT id, name_ar, price_minor FROM products WHERE id = ?", (product_id,)).fetchone()
-    if not prod:
-        raise CommercialError("PRODUCT_NOT_FOUND")
-    base_price = int(prod["price_minor"])
-    if not price_list_id:
-        return {"product_id": product_id, "unit_price_minor": base_price, "source": "BASE"}
-    pl = conn.execute("SELECT discount_bps FROM price_lists WHERE id = ? AND active = 1", (price_list_id,)).fetchone()
-    if not pl:
-        raise CommercialError("PRICE_LIST_NOT_FOUND")
-    item = conn.execute(
-        """
-        SELECT fixed_price_minor FROM price_list_items
-        WHERE price_list_id = ? AND product_id = ? AND min_qty_milli <= ?
-        ORDER BY min_qty_milli DESC LIMIT 1
-        """,
-        (price_list_id, product_id, int(qty_milli)),
-    ).fetchone()
-    if item:
-        return {"product_id": product_id, "unit_price_minor": int(item["fixed_price_minor"]), "source": "PRICE_LIST_ITEM"}
-    # Positive discount_bps lowers price; negative discount_bps is a markup (e.g. delivery apps).
-    adj = (base_price * (10000 - int(pl["discount_bps"])) + 5000) // 10000
-    return {"product_id": product_id, "unit_price_minor": max(0, adj), "source": "PRICE_LIST_RULE"}
+    return resolve_sale_price(
+        conn,
+        product_id=product_id,
+        price_list_id=price_list_id,
+        qty_milli=qty_milli,
+        variant_id=variant_id,
+        uom_id=uom_id,
+    )
 
 
 def create_promotion(
@@ -346,6 +429,17 @@ def list_wallets(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in conn.execute("SELECT * FROM wallets WHERE active = 1 ORDER BY created_at DESC").fetchall()]
 
 
+def get_wallet_balance(conn: sqlite3.Connection, *, code: str) -> dict:
+    wallet_code = (code or "").strip().upper()
+    row = conn.execute(
+        "SELECT code, wallet_type, balance_minor FROM wallets WHERE code = ? AND active = 1",
+        (wallet_code,),
+    ).fetchone()
+    if not row:
+        raise CommercialError("WALLET_NOT_FOUND")
+    return dict(row)
+
+
 def set_user_salary(conn: sqlite3.Connection, *, user_id: str, base_salary_minor: int) -> dict:
     if int(base_salary_minor) < 0:
         raise CommercialError("INVALID_SALARY")
@@ -512,22 +606,31 @@ def initiate_terminal_payment(
     *,
     provider: str,
     amount_minor: int,
-    invoice_id: str | None = None,
-    ecr_host: str | None = None,
+    request_key: str,
     ecr_port: int = 8080,
 ) -> dict:
-    """Sends a payment request to a local Mada/Geidea ECR terminal over TCP or runs sandbox mode.
-    shortcut: Outside production, simulates an approved response when RAZD_ECR_HOST is unset; in production fails closed with ECR_NOT_CONFIGURED.
+    """Request a card payment through the configured local bridge, with replay-safe tracking.
+
+    Non-production without a configured bridge is explicitly SIMULATED. The TCP exchange
+    is a RAZD JSON bridge contract; it is not a claim of certification for any acquirer.
     """
-    provider = (provider or "GEIDEA_ECR").upper()
+    provider = (provider or "GEIDEA_ECR").strip().upper()
     if provider not in ("GEIDEA_ECR", "NEARPAY_SOFTPOS", "FAWRY_POS", "INSTAPAY_QR"):
         raise CommercialError("UNSUPPORTED_TERMINAL_PROVIDER")
     amt = int(amount_minor)
     if amt <= 0:
         raise CommercialError("INVALID_TERMINAL_AMOUNT")
+    clean_key = (request_key or "").strip()
+    if not clean_key or len(clean_key) > 128:
+        raise CommercialError("INVALID_TERMINAL_IDEMPOTENCY_KEY")
 
-    tx_id = str(uuid.uuid4())
-    host = (ecr_host or os.environ.get("RAZD_ECR_HOST", "")).strip()
+    host = os.environ.get("RAZD_ECR_HOST", "").strip()
+    production = os.getenv("RAZD_ENV", "development").strip().lower() == "production"
+    live_bridge = bool(host and provider == "GEIDEA_ECR")
+    if production and not live_bridge:
+        raise CommercialError("ECR_NOT_CONFIGURED")
+    if host and any(ch.isspace() or ord(ch) < 32 for ch in host):
+        raise CommercialError("INVALID_ECR_HOST")
     try:
         port = int(os.environ.get("RAZD_ECR_PORT", str(ecr_port)))
     except ValueError as exc:
@@ -535,62 +638,103 @@ def initiate_terminal_payment(
     if port < 1 or port > 65535:
         raise CommercialError("INVALID_ECR_PORT")
 
-    if host and provider == "GEIDEA_ECR":
-        if any(ch.isspace() or ord(ch) < 32 for ch in host):
-            raise CommercialError("INVALID_ECR_HOST")
+    def result(row: sqlite3.Row) -> dict:
+        return {
+            "transaction_id": row["id"],
+            "provider": row["provider"],
+            "amount_minor": int(row["amount_minor"]),
+            "rrn": row["rrn"],
+            "auth_code": row["auth_code"],
+            "card_scheme": row["card_scheme"],
+            "masked_pan": row["masked_pan"],
+            "status": row["status"],
+            "mode": row["mode"],
+            "invoice_id": row["invoice_id"],
+        }
+
+    # Reserve the request before calling the device. A timeout or process restart must
+    # never cause a blind second charge when the same client key is retried.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        existing = conn.execute(
+            "SELECT * FROM terminal_transactions WHERE request_key = ?",
+            (clean_key,),
+        ).fetchone()
+        if existing:
+            if existing["provider"] != provider or int(existing["amount_minor"]) != amt:
+                raise CommercialError("TERMINAL_IDEMPOTENCY_CONFLICT")
+            conn.commit()
+            return result(existing)
+        tx_id = str(uuid.uuid4())
+        mode = "LIVE_TCP" if live_bridge else "SIMULATED"
+        ts = _now_iso()
+        conn.execute(
+            """
+            INSERT INTO terminal_transactions
+                (id, request_key, provider, amount_minor, status, mode, created_at)
+            VALUES (?, ?, ?, ?, 'PENDING', ?, ?)
+            """,
+            (tx_id, clean_key, provider, amt, mode, ts),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+    rrn = auth_code = ""
+    card_scheme = "MADA"
+    masked_pan = "****"
+    status = "APPROVED"
+    if live_bridge:
         payload = json.dumps({"type": "SALE", "amount_minor": amt, "ref": tx_id[:12]}).encode("utf-8") + b"\n"
         try:
             with socket.create_connection((host, port), timeout=15) as sock:
                 sock.settimeout(15)
                 sock.sendall(payload)
-                raw = sock.recv(4096).decode("utf-8", errors="replace").strip()
-        except OSError as exc:
-            raise CommercialError(f"ECR_UNREACHABLE:{exc}") from exc
-        if not raw:
-            raise CommercialError("ECR_EMPTY_RESPONSE")
-        try:
-            resp = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise CommercialError("ECR_INVALID_RESPONSE") from exc
-        if not isinstance(resp, dict):
-            raise CommercialError("ECR_INVALID_RESPONSE")
-        rrn = str(resp.get("rrn", ""))
-        auth_code = str(resp.get("auth_code", ""))
-        card_scheme = str(resp.get("card_scheme", "MADA"))
-        masked_pan = str(resp.get("masked_pan", "****"))
-        status = str(resp.get("status", "DECLINED")).upper()
-        if status not in _ECR_STATUSES:
-            raise CommercialError("ECR_INVALID_RESPONSE")
+                with sock.makefile("rb") as response_stream:
+                    raw_bytes = response_stream.readline(4097)
+            if not raw_bytes or len(raw_bytes) > 4096:
+                raise ValueError("INVALID_BRIDGE_RESPONSE")
+            response = json.loads(raw_bytes.decode("utf-8", errors="strict").strip())
+            if not isinstance(response, dict):
+                raise ValueError("INVALID_BRIDGE_RESPONSE")
+            status = str(response.get("status", "DECLINED")).strip().upper()
+            if status not in _ECR_STATUSES:
+                raise ValueError("INVALID_BRIDGE_RESPONSE")
+            if status == "APPROVED":
+                try:
+                    response_amount = int(response.get("amount_minor", -1))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("INVALID_BRIDGE_RESPONSE") from exc
+                if response_amount != amt or str(response.get("ref", "")) != tx_id[:12]:
+                    raise ValueError("INVALID_BRIDGE_RESPONSE")
+            rrn = str(response.get("rrn", ""))[:64]
+            auth_code = str(response.get("auth_code", ""))[:64]
+            card_scheme = str(response.get("card_scheme", "MADA"))[:32]
+            masked_pan = str(response.get("masked_pan", "****"))[:32]
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError, TypeError):
+            conn.execute("UPDATE terminal_transactions SET status = 'UNKNOWN' WHERE id = ?", (tx_id,))
+            conn.commit()
+            raise CommercialError("ECR_RESULT_UNKNOWN_CHECK_TERMINAL")
     else:
-        if os.getenv("RAZD_ENV", "development").strip().lower() == "production":
-            raise CommercialError("ECR_NOT_CONFIGURED")
+        # Development/test-only simulation. Never treat it as a real payment.
         digest = hashlib.sha256(f"{tx_id}:{amt}".encode()).hexdigest()
         rrn = str(int(digest[:12], 16))[:12].zfill(12)
         auth_code = digest[12:18].upper()
-        card_scheme = "INSTAPAY" if provider == "INSTAPAY_QR" else ("FAWRY" if provider == "FAWRY_POS" else "MADA")
+        card_scheme = "FAWRY" if provider == "FAWRY_POS" else ("INSTAPAY" if provider == "INSTAPAY_QR" else "MADA")
         masked_pan = "**** 4242" if card_scheme == "MADA" else card_scheme
-        status = "APPROVED"
 
-    ts = _now_iso()
     conn.execute(
         """
-        INSERT INTO terminal_transactions (id, invoice_id, provider, amount_minor, rrn, auth_code, card_scheme, masked_pan, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        UPDATE terminal_transactions
+        SET rrn = ?, auth_code = ?, card_scheme = ?, masked_pan = ?, status = ?
+        WHERE id = ? AND status = 'PENDING'
         """,
-        (tx_id, invoice_id, provider, amt, rrn, auth_code, card_scheme, masked_pan, status, ts),
+        (rrn, auth_code, card_scheme, masked_pan, status, tx_id),
     )
     conn.commit()
-    return {
-        "transaction_id": tx_id,
-        "provider": provider,
-        "amount_minor": amt,
-        "rrn": rrn,
-        "auth_code": auth_code,
-        "card_scheme": card_scheme,
-        "masked_pan": masked_pan,
-        "status": status,
-        "mode": "LIVE_TCP" if (host and provider == "GEIDEA_ECR") else "SIMULATED",
-    }
+    row = conn.execute("SELECT * FROM terminal_transactions WHERE id = ?", (tx_id,)).fetchone()
+    return result(row)
 
 
 def generate_instapay_qr_payload(*, ipa_address: str, merchant_name: str, amount_minor: int, reference: str = "") -> dict:

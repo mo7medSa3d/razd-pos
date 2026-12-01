@@ -22,6 +22,8 @@ class ResolvedScan:
     unit_price_minor: int
     qty_milli: int  # 1000 == 1.000 unit
     serial_imei: str | None = None
+    uom_id: str | None = None
+    uom_factor_milli: int = 1000
     printer_route: str = "CASHIER"
     stock_milli: int = 0
 
@@ -154,7 +156,7 @@ def resolve_barcode(conn: sqlite3.Connection, raw_code: str) -> ResolvedScan:
 
     uom = conn.execute(
         """
-        SELECT u.product_id, u.name_ar AS uom_name, u.factor_milli, u.price_minor,
+        SELECT u.id AS uom_id, u.product_id, u.name_ar AS uom_name, u.factor_milli, u.price_minor,
                p.name_ar, p.printer_route, p.stock_milli
         FROM product_uoms u
         JOIN products p ON p.id = u.product_id
@@ -168,14 +170,20 @@ def resolve_barcode(conn: sqlite3.Connection, raw_code: str) -> ResolvedScan:
             variant_id=None,
             name_ar=f"{uom['name_ar']} ({uom['uom_name']})",
             unit_price_minor=uom["price_minor"],
-            qty_milli=uom["factor_milli"],
+            qty_milli=1000,
             serial_imei=None,
+            uom_id=uom["uom_id"],
+            uom_factor_milli=int(uom["factor_milli"]),
             printer_route=uom["printer_route"],
-            stock_milli=int(uom["stock_milli"] or 0),
+            stock_milli=(int(uom["stock_milli"] or 0) * 1000) // int(uom["factor_milli"]),
         )
 
     # EAN-13 weighted scale barcode: prefix 20 or 21 + 5-digit PLU + 5-digit grams + 1 check digit
     if len(code) == 13 and code.isdigit() and code[:2] in ("20", "21"):
+        weighted_sum = sum(int(digit) * (1 if idx % 2 == 0 else 3) for idx, digit in enumerate(code[:12]))
+        expected_check = (10 - weighted_sum % 10) % 10
+        if int(code[-1]) != expected_check:
+            raise CatalogError("INVALID_BARCODE_CHECKSUM")
         plu = code[2:7]
         grams = int(code[7:12])
         if grams <= 0:
