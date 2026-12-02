@@ -1,0 +1,433 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --card: #ffffff;
+  --ring: #aff33e;
+  --input: #cbd5e1;
+  --muted: #f1f5f9;
+  --accent: #f0fdf4;
+  --border: #d8e1ec;
+  --radius: 1rem;
+  --chart-1: #aff33e;
+  --chart-2: #334155;
+  --chart-3: #22c55e;
+  --chart-4: #64748b;
+  --chart-5: #94a3b8;
+  --popover: #ffffff;
+  --primary: #aff33e;
+  --sidebar: #ffffff;
+  --spacing: 0.25rem;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-ar: 'IBM Plex Sans Arabic', 'Inter', system-ui, sans-serif;
+  --secondary: #334155;
+  --background: #fbfcf8;
+  --font-serif: Georgia, serif;
+  --foreground: #0f172a;
+  --destructive: #ef4444;
+  --shadow-blur: 20px;
+  --shadow-color: #000000;
+  --sidebar-ring: #aff33e;
+  --shadow-spread: 0px;
+  --letter-spacing: -0.01em;
+  --shadow-opacity: 0.05;
+  --sidebar-accent: #f8fafc;
+  --sidebar-border: #f1f5f9;
+  --card-foreground: #0f172a;
+  --shadow-offset-x: 0px;
+  --shadow-offset-y: 8px;
+  --sidebar-primary: #aff33e;
+  --muted-foreground: #64748b;
+  --accent-foreground: #166534;
+  --popover-foreground: #0f172a;
+  --primary-foreground: #000000;
+  --sidebar-foreground: #0f172a;
+  --secondary-foreground: #f8fafc;
+  --destructive-foreground: #ffffff;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-primary-foreground: #000000;
+}
+
+.dark {
+  color-scheme: dark;
+  --card: #0f172a;
+  --ring: #aff33e;
+  --input: #334155;
+  --muted: #1e293b;
+  --accent: #14532d;
+  --border: #243247;
+  --radius: 1rem;
+  --chart-1: #aff33e;
+  --chart-2: #3b82f6;
+  --chart-3: #22c55e;
+  --chart-4: #a855f7;
+  --chart-5: #f59e0b;
+  --popover: #0f172a;
+  --primary: #aff33e;
+  --sidebar: #020617;
+  --spacing: 0.25rem;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-ar: 'IBM Plex Sans Arabic', 'Inter', system-ui, sans-serif;
+  --secondary: #1e293b;
+  --background: #020617;
+  --font-serif: Georgia, serif;
+  --foreground: #f8fafc;
+  --destructive: #ef4444;
+  --shadow-blur: 25px;
+  --shadow-color: #000000;
+  --sidebar-ring: #aff33e;
+  --shadow-spread: 0px;
+  --letter-spacing: -0.01em;
+  --shadow-opacity: 0.4;
+  --sidebar-accent: #1e293b;
+  --sidebar-border: #1e293b;
+  --card-foreground: #f8fafc;
+  --shadow-offset-x: 0px;
+  --shadow-offset-y: 10px;
+  --sidebar-primary: #aff33e;
+  --muted-foreground: #94a3b8;
+  --accent-foreground: #aff33e;
+  --popover-foreground: #f8fafc;
+  --primary-foreground: #000000;
+  --sidebar-foreground: #f8fafc;
+  --secondary-foreground: #f8fafc;
+  --destructive-foreground: #ffffff;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-primary-foreground: #000000;
+}
+
+@theme inline {
+  --color-card: var(--card);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-sidebar: var(--sidebar);
+  --color-secondary: var(--secondary);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-card-foreground: var(--card-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-ar);
+    letter-spacing: var(--letter-spacing);
+    background-color: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  html[lang="en"] {
+    font-family: var(--font-sans);
+  }
+
+  select,
+  option {
+    background-color: var(--card);
+    color: var(--foreground);
+  }
+
+  button:focus:not(:focus-visible),
+  a:focus:not(:focus-visible),
+  select:focus:not(:focus-visible),
+  input:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  select:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--foreground) 45%, transparent);
+    outline-offset: 2px;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .shadow-surface {
+    box-shadow: var(--shadow-offset-x) var(--shadow-offset-y) var(--shadow-blur) var(--shadow-spread)
+      color-mix(in srgb, var(--shadow-color) calc(var(--shadow-opacity) * 100%), transparent);
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(203 213 225) transparent;
+  }
+
+  .dark * {
+    scrollbar-color: rgb(51 65 85) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.4);
+    border-radius: 9999px;
+  }
+
+  .dark *::-webkit-scrollbar-thumb {
+    background-color: rgba(51, 65, 85, 0.75);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.65);
+  }
+
+  .dark *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(71, 85, 105, 0.9);
+  }
+}
+
+@keyframes razd-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes razd-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes razd-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes razd-line-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes razd-badge-pop {
+  0% {
+    transform: scale(0.75);
+  }
+  65% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes razd-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes razd-check-circle {
+  from {
+    stroke-dashoffset: 166;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes razd-check-mark {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes razd-ripple-ring {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes razd-step-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-view-enter {
+  animation: razd-view-enter 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-enter {
+  animation: razd-modal-enter 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-backdrop-enter {
+  animation: razd-backdrop-enter 150ms ease-out both;
+}
+
+.animate-line-pop {
+  animation: razd-line-pop 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-badge-pop {
+  animation: razd-badge-pop 230ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-toast-enter {
+  animation: razd-toast-enter 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-check-circle {
+  stroke-dasharray: 166;
+  stroke-dashoffset: 166;
+  animation: razd-check-circle 420ms cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+.animate-check-mark {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: razd-check-mark 280ms cubic-bezier(0.65, 0, 0.45, 1) 260ms forwards;
+}
+
+.animate-ripple-ring {
+  animation: razd-ripple-ring 720ms cubic-bezier(0.16, 1, 0.3, 1) 180ms forwards;
+}
+
+.animate-step-reveal {
+  animation: razd-step-reveal 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    margin: 4mm;
+  }
+  html,
+  body {
+    color-scheme: light;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  html,
+  body,
+  #root,
+  #root * {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #printable-document,
+  #printable-document * {
+    visibility: visible;
+  }
+  #printable-document {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    width: 100%;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    border: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

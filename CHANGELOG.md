@@ -1,3 +1,15 @@
+## [8.0.0] - 2026-12-02
+### Added & Improved (Round 2)
+- **Release-Engineering & Container Hardening**: Added lean two-stage production `Dockerfile` (non-root `node` user, `/app/data` and `/app/backups` mounts, built-in Node `fetch` `/api/health` healthcheck), hardened `.dockerignore` (excluding `*.test.ts` and `.env*`), expanded `.env.example` with full production runtime variables, streamlined `README.md` into an operational SaaS guide, and removed unused `metadata.json`.
+- **Server Security & Observability**: Added gzip response compression, `GET /api/metrics` observability endpoint, `POST /api/auth/verify-pin` with `scrypt` PIN hashing and credential/PIN redaction, and `LOG_LEVEL` configuration alongside `NODE_ENV`, `PORT`, and `CORS_ORIGINS`.
+- **Frontend Performance & ZATCA Compliance**: Added real ISO/IEC 18004 ZATCA QR code generation, `React.lazy` view code splitting (keeping `recharts` in `vendor-charts` so it loads only when `DashboardView` opens), and optimized product imagery.
+- **Build & CI Hardening**: Configured `vite.config.ts` with `target: 'es2022'`, `sourcemap: false`, `cssMinify: true`, and isolated `vendor-react` / `vendor-icons` / `vendor-charts` chunks; added `npm audit --audit-level=high` and `du -sh dist/ dist/assets/` bundle-size reporting to `.github/workflows/ci.yml`.
+
+### Changed
+- **TypeScript / React / Vite / Express Stack**: Migrated RAZD POS & ERP to a unified TypeScript codebase (`server.ts` Express backend + React 19 / Vite 6 / Tailwind CSS v4 frontend).
+- **Build & Dependency Compatibility**: Pinned `tailwindcss` and `@tailwindcss/vite` to `~4.1.18` so `@tailwindcss/oxide` installs native Linux x64 bindings cleanly on Node 18.18+ and Node 20 LTS; added `engines.node >=18.18.0`, production vendor chunking, and cross-platform `start` and `test` npm scripts.
+- **CI & Repository Hygiene**: Replaced obsolete Python CI workflow with a hardened Node 20 LTS GitHub Actions pipeline (SHA-pinned actions, `permissions: contents: read`, `npm ci`, type-check, tests, production build), aligned `.env.example`, `.gitignore`, `.dockerignore`, and `README.md`, and removed 46 temporary screenshots under `.aistudio/`.
+
 ## [Unreleased]
 ### Fixed
 - **Card-terminal checkout linkage**: Terminal requests now require an idempotency key, persist pending/unknown outcomes, fail closed on ambiguous results, and atomically bind approved card transactions to the matching invoice/tender; client-controlled ECR hosts are ignored to prevent server-side TCP/SSRF targeting.

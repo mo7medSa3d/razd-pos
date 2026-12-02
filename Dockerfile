@@ -1,34 +1,32 @@
-FROM python:3.11.11-slim-bookworm
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    POS_DB_PATH=/app/data/local_pos.db \
-    RAZD_BACKUP_DIR=/app/backups
-
+# Stage 1: Build frontend bundle
+FROM node:20-alpine AS builder
 WORKDIR /app
 
-RUN groupadd --system --gid 10001 razd \
-    && useradd --system --uid 10001 --gid razd --create-home razd
+COPY package*.json ./
+RUN npm ci
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+RUN npm run build
 
-COPY app/ ./app/
-COPY core/ ./core/
-COPY scripts/ ./scripts/
+# Stage 2: Production runtime
+FROM node:20-alpine AS runtime
+ENV NODE_ENV=production PORT=3000
+WORKDIR /app
 
-RUN mkdir -p /app/data /app/backups \
-    && chown -R razd:razd /app
+COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 
-USER razd
+COPY --from=builder /app/dist ./dist
+COPY server.ts ./
+COPY src/lib ./src/lib
+COPY src/types ./src/types
 
-EXPOSE 8000
+RUN mkdir -p /app/data /app/backups && chown -R node:node /app/data /app/backups
+
+USER node
+EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=3)" || exit 1
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-# Local POS server (default).
-# For the Cloud Sync & Licensing service, override CMD at runtime:
-#   docker run -e CLOUD_ADMIN_KEY=... -p 8100:8100 <image> \
-#     uvicorn app.cloud_sync_api:app --host 0.0.0.0 --port 8100
-CMD ["uvicorn", "app.local_pos_api:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["node", "--import", "tsx", "server.ts"]
