@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -23,6 +23,7 @@ interface FinanceViewProps {
   summary: ProfitAndLossSummary;
   trialBalance: TrialBalanceReport;
   lang: 'ar' | 'en';
+  initialSubTab?: 'pnl' | 'ledger' | 'vat' | 'shifts';
   onStateRefresh: (nextState: ErpState) => void;
   onNotify: (msg: string, tone?: 'ok' | 'error') => void;
 }
@@ -33,11 +34,15 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   summary,
   trialBalance,
   lang,
+  initialSubTab = 'pnl',
   onStateRefresh,
   onNotify,
 }) => {
   const isAr = lang === 'ar';
-  const [subTab, setSubTab] = useState<'pnl' | 'ledger' | 'vat' | 'shifts'>('pnl');
+  const [subTab, setSubTab] = useState<'pnl' | 'ledger' | 'vat' | 'shifts'>(initialSubTab);
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
 
   const [expCategory, setExpCategory] = useState('مرافق وتشغيل');
   const [expDesc, setExpDesc] = useState('');
@@ -55,6 +60,10 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const [decCard, setDecCard] = useState('');
   const [decInsta, setDecInsta] = useState('0');
   const [openFloatStr, setOpenFloatStr] = useState('1000');
+  const [mvType, setMvType] = useState<'IN' | 'OUT'>('OUT');
+  const [mvAmountStr, setMvAmountStr] = useState('');
+  const [mvReason, setMvReason] = useState('');
+  const [submittingMv, setSubmittingMv] = useState(false);
 
   const [submittingExp, setSubmittingExp] = useState(false);
   const [submittingJe, setSubmittingJe] = useState(false);
@@ -111,7 +120,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم تسجيل المصروف وترحيله في القيود تلقائياً' : 'Expense recorded & posted to GL', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تسجيل المصروف' : 'Failed to record expense', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تسجيل المصروف. حاول مرة أخرى.' : 'Could not record expense. Try again.', 'error');
     } finally {
       setSubmittingExp(false);
     }
@@ -126,7 +135,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       return;
     }
     if (jeDrAcc === jeCrAcc) {
-      onNotify(isAr ? 'لا يمكن أن يكون الحساب المدين والدائن متطابقين' : 'Debit and credit accounts must be different', 'error');
+      onNotify(isAr ? 'الحساب المدين والدائن متطابقان. اختر حسابين مختلفين.' : 'Debit and credit accounts match. Select two different accounts.', 'error');
       return;
     }
     const amountMinor = parseNonNegMinor(jeAmount);
@@ -141,7 +150,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     const totalDr = lines.reduce((s, l) => s + l.debitMinor, 0);
     const totalCr = lines.reduce((s, l) => s + l.creditMinor, 0);
     if (totalDr <= 0 || totalDr !== totalCr) {
-      onNotify(isAr ? 'يجب أن يتساوى إجمالي المدين مع الدائن' : 'Debits must equal credits', 'error');
+      onNotify(isAr ? 'إجمالي المدين لا يساوي الدائن. عدّل المبالغ للموازنة.' : 'Debits do not equal credits. Adjust the amounts to balance.', 'error');
       return;
     }
     setSubmittingJe(true);
@@ -156,7 +165,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم ترحيل القيد المحاسبي المتوازن بنجاح' : 'Balanced journal entry posted', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر ترحيل القيد' : 'Failed to post journal entry', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر ترحيل القيد. حاول مرة أخرى.' : 'Could not post journal entry. Try again.', 'error');
     } finally {
       setSubmittingJe(false);
     }
@@ -185,9 +194,40 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم إقفال الوردية وإصدار تقرير Z بنجاح' : 'Shift closed & Z-Report archived', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إقفال الوردية' : 'Failed to close shift', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إقفال الوردية. حاول مرة أخرى.' : 'Could not close shift. Try again.', 'error');
     } finally {
       setSubmittingShift(false);
+    }
+  };
+
+  const handleShiftCashMovement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submittingMv) return;
+    const amountMinor = parseNonNegMinor(mvAmountStr);
+    if (amountMinor === null || amountMinor <= 0) {
+      onNotify(isAr ? 'أدخل مبلغاً موجباً وصحيحاً' : 'Enter a valid positive amount', 'error');
+      return;
+    }
+    setSubmittingMv(true);
+    try {
+      const res = await apiPost<{ state: ErpState }>('/api/shifts/cash-movement', {
+        type: mvType,
+        amountMinor,
+        reason: mvReason.trim() || (mvType === 'IN' ? (isAr ? 'تغذية درج' : 'Cash In') : (isAr ? 'سحب من الدرج' : 'Cash Out')),
+      });
+      setMvAmountStr('');
+      setMvReason('');
+      onStateRefresh(res.state);
+      onNotify(
+        mvType === 'IN'
+          ? (isAr ? 'تم تسجيل تغذية الدرج بنجاح' : 'Cash-in recorded')
+          : (isAr ? 'تم تسجيل السحب من الدرج بنجاح' : 'Cash-out recorded'),
+        'ok'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تسجيل حركة النقد. حاول مرة أخرى.' : 'Could not log cash movement. Try again.', 'error');
+    } finally {
+      setSubmittingMv(false);
     }
   };
 
@@ -208,7 +248,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم فتح وردية جديدة بنجاح' : 'New shift opened', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر فتح الوردية' : 'Failed to open shift', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر فتح الوردية. حاول مرة أخرى.' : 'Could not open shift. Try again.', 'error');
     } finally {
       setSubmittingShift(false);
     }
@@ -234,7 +274,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                   subTab === t.id
                     ? 'bg-primary text-primary-foreground shadow-2xs'
                     : 'text-muted-foreground hover:text-foreground'
@@ -275,7 +315,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <button
               type="button"
               onClick={() => setShowJeModal(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-2xs transition-all hover:bg-[#9ee22d] active:scale-[0.98]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-[#9ee22d] active:scale-[0.98]"
             >
               <Plus strokeWidth={2.4} className="h-3.5 w-3.5" />
               {isAr ? 'قيد يومية يدوي' : 'Manual Journal Entry'}
@@ -335,7 +375,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       -{formatMoney(summary.operatingExpensesMinor, state.config.currency, lang)}
                     </span>
                   </div>
-                  <div className="flex justify-between pt-3.5 text-base font-extrabold">
+                  <div className="flex justify-between pt-3.5 text-base font-bold">
                     <span className="text-foreground">
                       {isAr ? `صافي الربح (${safeNum(summary.netMarginPct)}%)` : `Net Profit (${safeNum(summary.netMarginPct)}%)`}
                     </span>
@@ -532,7 +572,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                         <td className="px-4 py-3 text-end font-mono-num text-foreground">
                           {formatMoney(trialBalance.totalCreditMinor, state.config.currency, lang)}
                         </td>
-                        <td className={`px-4 py-3 text-end font-mono-num text-xs font-extrabold ${trialBalance.isBalanced ? 'text-accent-foreground' : 'text-destructive'}`}>
+                        <td className={`px-4 py-3 text-end font-mono-num text-xs font-bold ${trialBalance.isBalanced ? 'text-accent-foreground' : 'text-destructive'}`}>
                           {trialBalance.isBalanced
                             ? '0.00'
                             : formatMoney(trialBalance.totalDebitMinor - trialBalance.totalCreditMinor, state.config.currency, lang)}
@@ -629,7 +669,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   </div>
                   <div className="flex justify-between py-3">
                     <span className="text-muted-foreground">
-                      {isAr ? 'ضريبة المخرجات (المحصّلة من العملاء — حساب 2100)' : 'Output VAT Payable (Acc 2100)'}
+                      {isAr ? 'ضريبة المخرجات (المحصّلة من العملاء · حساب 2100)' : 'Output VAT Payable (Acc 2100)'}
                     </span>
                     <span className="font-mono-num font-semibold text-foreground">
                       {formatMoney(summary.outputVatMinor, state.config.currency, lang)}
@@ -637,13 +677,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   </div>
                   <div className="flex justify-between py-3">
                     <span className="text-muted-foreground">
-                      {isAr ? '(-) ضريبة المدخلات القابلة للخصم (المشتريات والمصروفات — حساب 1300)' : '(-) Recoverable Input VAT (Acc 1300)'}
+                      {isAr ? '(-) ضريبة المدخلات القابلة للخصم (المشتريات والمصروفات · حساب 1300)' : '(-) Recoverable Input VAT (Acc 1300)'}
                     </span>
                     <span className="font-mono-num font-bold text-accent-foreground">
                       -{formatMoney(summary.inputVatMinor, state.config.currency, lang)}
                     </span>
                   </div>
-                  <div className="flex justify-between pt-4 text-base font-extrabold">
+                  <div className="flex justify-between pt-4 text-base font-bold">
                     <span className="text-foreground">
                       {isAr ? 'صافي الضريبة المستحقة للسداد' : 'Net VAT Due for Filing'}
                     </span>
@@ -659,36 +699,105 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           {subTab === 'shifts' && (
             <div className="space-y-6">
               {activeShift ? (
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-card p-5 shadow-surface">
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                      <Clock strokeWidth={2.1} className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold text-foreground">
-                        {isAr ? `الوردية المفتوحة — ${activeShift.cashierName}` : `Active Shift — ${activeShift.cashierName}`}
+                <div className="space-y-4 rounded-[var(--radius)] border border-border bg-card p-5 shadow-surface">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+                        <Clock strokeWidth={2.1} className="h-5 w-5" />
                       </div>
-                      <div className="text-xs text-muted-foreground">
-                        {isAr ? 'عهدة الافتتاح:' : 'Opening Float:'}{' '}
-                        <span className="font-mono-num font-bold text-foreground">
-                          {formatMoney(activeShift.openingCashMinor, state.config.currency, lang)}
-                        </span>
-                        {' · '}
-                        {new Date(activeShift.openedAt).toLocaleTimeString(isAr ? 'ar-SA' : 'en-GB', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                      <div>
+                        <div className="text-sm font-bold text-foreground">
+                          {isAr ? `الوردية المفتوحة · ${activeShift.cashierName}` : `Active Shift · ${activeShift.cashierName}`}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {isAr ? 'عهدة الافتتاح:' : 'Opening Float:'}{' '}
+                          <span className="font-mono-num font-bold text-foreground">
+                            {formatMoney(activeShift.openingCashMinor, state.config.currency, lang)}
+                          </span>
+                          {' · '}
+                          {new Date(activeShift.openedAt).toLocaleTimeString(isAr ? 'ar-SA' : 'en-GB', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowCloseShift(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-destructive px-4 py-2.5 text-xs font-bold text-destructive-foreground transition-opacity hover:opacity-90 active:scale-[0.98]"
+                    >
+                      <Lock strokeWidth={2.1} className="h-3.5 w-3.5" />
+                      {isAr ? 'إقفال أعمى للوردية (تقرير Z)' : 'Blind Close Shift (Z-Report)'}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowCloseShift(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-destructive px-4 py-2.5 text-xs font-bold text-destructive-foreground transition-opacity hover:opacity-90"
+
+                  <form
+                    onSubmit={handleShiftCashMovement}
+                    className="grid grid-cols-1 gap-2.5 border-t border-border pt-4 sm:grid-cols-[auto_130px_1fr_auto]"
                   >
-                    <Lock strokeWidth={2.1} className="h-3.5 w-3.5" />
-                    {isAr ? 'إقفال أعمى للوردية (تقرير Z)' : 'Blind Close Shift (Z-Report)'}
-                  </button>
+                    <div className="inline-flex rounded-xl border border-border bg-muted p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setMvType('IN')}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                          mvType === 'IN' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {isAr ? 'تغذية درج (+)' : 'Cash In (+)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMvType('OUT')}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                          mvType === 'OUT' ? 'bg-destructive text-destructive-foreground' : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {isAr ? 'سحب نقد (-)' : 'Cash Out (-)'}
+                      </button>
+                    </div>
+                    <input
+                      required
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      value={mvAmountStr}
+                      onChange={(e) => setMvAmountStr(e.target.value)}
+                      placeholder={isAr ? `المبلغ (${state.config.currency})` : `Amount (${state.config.currency})`}
+                      className="h-9 rounded-xl border border-input bg-background px-3 font-mono-num text-xs text-foreground"
+                    />
+                    <input
+                      value={mvReason}
+                      onChange={(e) => setMvReason(e.target.value)}
+                      placeholder={isAr ? 'السبب (مثل: فكة للدرج أو توريد نقدي)' : 'Reason (e.g. drawer change or cash drop)'}
+                      className="h-9 rounded-xl border border-input bg-background px-3 text-xs text-foreground"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submittingMv}
+                      className="h-9 rounded-xl border border-border bg-card px-4 text-xs font-bold text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                    >
+                      {submittingMv ? (isAr ? 'جاري التسجيل...' : 'Saving...') : (isAr ? 'تسجيل الحركة' : 'Log Movement')}
+                    </button>
+                  </form>
+
+                  {activeShift.cashMovements.length > 0 && (
+                    <div className="divide-y divide-border rounded-xl border border-border bg-muted/35 text-xs">
+                      {activeShift.cashMovements.slice(0, 6).map((mv) => (
+                        <div key={mv.id} className="flex items-center justify-between px-3.5 py-2">
+                          <div className="min-w-0">
+                            <span className="font-semibold text-foreground">{mv.reason}</span>
+                            <span className="ms-2 text-[11px] text-muted-foreground">
+                              {new Date(mv.createdAt).toLocaleTimeString(isAr ? 'ar-SA' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                          <span className={`font-mono-num font-bold ${mv.type === 'IN' ? 'text-accent-foreground' : 'text-destructive dark:text-rose-400'}`}>
+                            {mv.type === 'IN' ? '+' : '-'}{formatMoney(mv.amountMinor, state.config.currency, lang)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <form
@@ -787,7 +896,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
       {showJeModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setShowJeModal(false)}
           role="dialog"
           aria-modal="true"
@@ -833,7 +942,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 >
                   {state.accounts.map((a) => (
                     <option key={a.code} value={a.code}>
-                      {a.code} — {isAr ? a.nameAr : a.nameEn}
+                      {a.code} · {isAr ? a.nameAr : a.nameEn}
                     </option>
                   ))}
                 </select>
@@ -849,7 +958,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 >
                   {state.accounts.map((a) => (
                     <option key={a.code} value={a.code}>
-                      {a.code} — {isAr ? a.nameAr : a.nameEn}
+                      {a.code} · {isAr ? a.nameAr : a.nameEn}
                     </option>
                   ))}
                 </select>
@@ -891,7 +1000,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
       {showCloseShift && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setShowCloseShift(false)}
           role="dialog"
           aria-modal="true"

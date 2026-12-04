@@ -61,10 +61,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       const d = new Date();
       d.setUTCDate(d.getUTCDate() - i);
       const key = d.toISOString().slice(0, 10);
-      const label = d.toLocaleDateString(isAr ? 'ar-SA' : 'en-GB', {
-        month: 'short',
-        day: 'numeric',
-      });
+      const label = isAr
+        ? d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
+        : d.toLocaleDateString('en-GB', { month: 'short', day: 'numeric' });
       days.push({ key, label, sales: 0, profit: 0 });
     }
     const byKey = new Map(days.map((d) => [d.key, d]));
@@ -185,7 +184,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               key={r.id}
               type="button"
               onClick={() => setRoleView(r.id)}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all ${
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors ${
                 roleView === r.id
                   ? 'bg-primary text-primary-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -204,7 +203,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="text-xs font-semibold text-muted-foreground">
                 {isAr ? 'صافي الإيرادات (قبل الضريبة)' : 'Net Revenue (Excl. VAT)'}
               </div>
-              <div className="mt-2 font-mono-num text-2xl font-extrabold text-foreground">
+              <div className="mt-2 font-mono-num text-2xl font-bold text-foreground">
                 {formatMoney(summary.netRevenueMinor, state.config.currency, lang)}
               </div>
               <div className="mt-2 text-xs text-muted-foreground">
@@ -217,7 +216,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="text-xs font-semibold text-muted-foreground">
                 {isAr ? 'مجمل الربح (Gross Profit)' : 'Gross Profit'}
               </div>
-              <div className="mt-2 font-mono-num text-2xl font-extrabold text-accent-foreground">
+              <div className="mt-2 font-mono-num text-2xl font-bold text-accent-foreground">
                 {formatMoney(summary.grossProfitMinor, state.config.currency, lang)}
               </div>
               <div className="mt-2 text-xs text-muted-foreground">
@@ -238,7 +237,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     ? 'صافي الربح التشغيلي'
                     : 'Net Operating Profit'}
               </div>
-              <div className="mt-2 font-mono-num text-2xl font-extrabold text-foreground">
+              <div className="mt-2 font-mono-num text-2xl font-bold text-foreground">
                 {formatMoney(
                   roleView === 'ACCOUNTANT' ? summary.netVatPayableMinor : summary.netProfitMinor,
                   state.config.currency,
@@ -262,7 +261,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     ? 'متوسط قيمة الفاتورة (AOV)'
                     : 'Average Order Value'}
               </div>
-              <div className="mt-2 font-mono-num text-2xl font-extrabold text-foreground">
+              <div className="mt-2 font-mono-num text-2xl font-bold text-foreground">
                 {roleView === 'OPERATIONS'
                   ? lowStockProducts.length
                   : formatMoney(summary.avgOrderValueMinor, state.config.currency, lang)}
@@ -328,6 +327,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} width={48} />
                     <Tooltip
+                      wrapperStyle={{ direction: isAr ? 'rtl' : 'ltr' }}
                       contentStyle={{
                         backgroundColor: 'var(--popover)',
                         color: 'var(--popover-foreground)',
@@ -385,7 +385,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="rounded-[var(--radius)] border border-border bg-card p-5 shadow-surface xl:col-span-4">
               <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
                 <h2 className="text-sm font-bold text-foreground">
-                  {isAr ? 'تنبيهات وإجراءات تحتاج متابعة' : 'Actionable Operational Feed'}
+                  {isAr ? 'تنبيهات وإجراءات تحتاج متابعة' : 'Operational Alerts'}
                 </h2>
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2 py-0.5 text-[11px] font-bold text-accent-foreground">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
@@ -409,7 +409,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             : `${pendingTaxCount} invoices queued for tax reporting`
                           : isAr
                             ? 'جميع الفواتير مُبلّغة لهيئة الزكاة والضريبة'
-                            : 'All tax invoices reported cleanly'}
+                            : 'All tax invoices reported'}
                       </div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground">
                         {state.config.country === 'KSA' ? 'ZATCA Phase 2 UBL' : 'ETA e-Receipt'}
@@ -444,7 +444,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             : `${lowStockProducts.length} products below reorder level`
                           : isAr
                             ? 'مستويات المخزون سليمة بالكامل'
-                            : 'All inventory stock levels healthy'}
+                            : 'All stock levels healthy'}
                       </div>
                       {lowStockProducts.length > 0 && (
                         <div className="mt-0.5 text-[11px] text-muted-foreground">
@@ -473,8 +473,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <div className="text-xs font-semibold text-foreground">
                         {activeShift
                           ? isAr
-                            ? `الوردية مفتوحة — ${localizeStaffName(activeShift.cashierName, lang)}`
-                            : `Shift Open — ${localizeStaffName(activeShift.cashierName, lang)}`
+                            ? `الوردية مفتوحة · ${localizeStaffName(activeShift.cashierName, lang)}`
+                            : `Shift Open · ${localizeStaffName(activeShift.cashierName, lang)}`
                           : isAr
                             ? 'لا توجد وردية مفتوحة حالياً'
                             : 'No active cashier shift'}
@@ -573,7 +573,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div key={p.productId} className="flex items-center justify-between gap-3 py-2.5">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-mono-num text-xs font-extrabold ${
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-mono-num text-xs font-bold ${
                           idx === 0
                             ? 'bg-primary text-primary-foreground'
                             : 'bg-accent text-accent-foreground'

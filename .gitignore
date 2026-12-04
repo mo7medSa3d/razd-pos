@@ -1,9 +1,30 @@
-__pycache__/
-*.pyc
+# Dependencies
+node_modules/
+
+# Build output (Dockerfile and `npm run build` regenerate it)
+dist/
+*.tsbuildinfo
+
+# Runtime data and backups (see DATA_DIR / BACKUP_DIR)
+data/
+backups/
 *.db
 *.db-wal
 *.db-shm
+*.log
+
+# Local environment files
 .env
-data/
-backups/
-node_modules/
+.env.*
+!.env.example
+
+# Tool caches and captures
+.playwright-mcp/
+.pytest_cache/
+__pycache__/
+*.pyc
+coverage/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

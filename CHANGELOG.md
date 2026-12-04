@@ -1,3 +1,10 @@
+## [8.1.0] - 2026-12-04
+### Fixed & Hardened
+- **Configuration & CI Alignment**: Replaced legacy Python `.env.example` and `.github/workflows/ci.yml` with accurate Node 20 runtime variables (`NODE_ENV`, `PORT`, `HOST`, `LOG_LEVEL`, `CORS_ORIGINS`, `DATA_DIR`, `BACKUP_DIR`, `TENANT_ID`, `AUTH_REQUIRED`, `SESSION_SECRET`, `TRUST_PROXY`, `ALLOW_DEMO_RESET`) and a Node 20 CI workflow (`npm ci`, `lint`, `test`, `build`, `audit --audit-level=high`, Docker image build as `razd-pos:ci`).
+- **Container & Version Consistency**: Updated `Dockerfile` `HEALTHCHECK` to respect `process.env.PORT || 3000` and unified version `8.1.0` across `package.json`, `/api/health`, and `/api/ready`.
+- **Test Isolation & Packaging Hygiene**: Resolved `DATA_DIR` dynamically in `ErpStore`, prevented eager disk writes during module import, isolated `server.test.ts` to temp `DATA_DIR`/`BACKUP_DIR` directories so `npm test` leaves zero runtime files in `./data/` or `./backups/`, removed leftover runtime files, and aligned `.gitignore` and `.dockerignore`.
+- **Structured Logging & Cleanup**: Replaced raw `console.error` in `src/lib/erpStore.ts` with structured JSON output to `process.stderr.write` matching `server.ts`, and removed unused exports/dead variables (`sanitizeStateForClient` export, unused `bestMask` in `src/lib/qrSvg.ts`).
+
 ## [8.0.0] - 2026-12-02
 ### Added & Improved (Round 2)
 - **Release-Engineering & Container Hardening**: Added lean two-stage production `Dockerfile` (non-root `node` user, `/app/data` and `/app/backups` mounts, built-in Node `fetch` `/api/health` healthcheck), hardened `.dockerignore` (excluding `*.test.ts` and `.env*`), expanded `.env.example` with full production runtime variables, streamlined `README.md` into an operational SaaS guide, and removed unused `metadata.json`.

@@ -6,6 +6,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { erpStore } from './src/lib/erpStore';
 import { computeFinancialSummary, computeTrialBalance } from './src/lib/erpEngine';
+import {
+  buildEscPosReceipt,
+  buildEscPosTestPage,
+  normalizePrinterTarget,
+  sendToTcpPrinter,
+} from './src/lib/escpos';
 import type { ErpState, StaffUser } from './src/types/erp';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -59,6 +65,7 @@ export interface CreateAppOptions {
   logLevel?: LogLevel;
 }
 
+const APP_VERSION = '8.1.0';
 const GZIP_MIN_BYTES = 1024;
 const METRICS_WINDOW_SIZE = 500;
 const PIN_RATE_WINDOW_MS = 60_000;
@@ -194,7 +201,7 @@ function sanitizeUser(user: StaffUser): StaffUser {
   return { ...user, pin: '' };
 }
 
-export function sanitizeStateForClient(state: ErpState): ErpState {
+function sanitizeStateForClient(state: ErpState): ErpState {
   return {
     ...state,
     users: state.users.map(sanitizeUser),
@@ -641,9 +648,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
   const wrap =
     (handler: (req: express.Request, res: express.Response) => unknown) =>
-    (req: express.Request, res: express.Response) => {
+    async (req: express.Request, res: express.Response) => {
       try {
-        const result = handler(req, res);
+        const result = await handler(req, res);
         if (result !== undefined && !res.headersSent) {
           res.json(result);
         }
@@ -668,7 +675,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     };
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', version: '8.0.0', timestamp: new Date().toISOString() });
+    res.json({ status: 'ok', version: APP_VERSION, timestamp: new Date().toISOString() });
   });
 
   app.get('/api/ready', (_req, res) => {
@@ -686,7 +693,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       res.status(503).json({ ready: false, reason: 'frontend_build_missing' });
       return;
     }
-    res.json({ ready: true, version: '8.0.0' });
+    res.json({ ready: true, version: APP_VERSION });
   });
 
   app.get('/api/metrics', (_req, res) => {
@@ -788,11 +795,19 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
   app.get(
     '/api/bootstrap',
-    wrap(() => {
+    wrap((req) => {
       const state = erpStore.getState();
       const trialBalance = computeTrialBalance(state.accounts, state.journalEntries);
       const summary = computeFinancialSummary(state.journalEntries, state.invoices);
-      return { state: sanitizeStateForClient(state), trialBalance, summary };
+      const token = parseCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
+      const sessionUser = verifySessionToken(token, sessionSecret);
+      return {
+        state: sanitizeStateForClient(state),
+        trialBalance,
+        summary,
+        authRequired,
+        authenticatedUser: sessionUser ? sanitizeUser(sessionUser) : null,
+      };
     })
   );
 
@@ -911,6 +926,15 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       requireString(req.body.nameAr, 'nameAr');
       requireFiniteNumber(req.body.priceMinor, 'priceMinor', { nonNegative: true });
       const product = erpStore.upsertProduct(req.body);
+      return { product, state: sanitizeStateForClient(erpStore.getState()) };
+    })
+  );
+
+  app.post(
+    '/api/products/:id/toggle',
+    wrap((req) => {
+      const productId = requireId(req.params.id, 'معرف المنتج');
+      const product = erpStore.toggleProductActive(productId, req.body?.userId);
       return { product, state: sanitizeStateForClient(erpStore.getState()) };
     })
   );
@@ -1173,6 +1197,15 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
   );
 
   app.post(
+    '/api/staff/:id/toggle',
+    wrap((req) => {
+      const staffId = requireId(req.params.id, 'معرف الموظف');
+      const user = erpStore.toggleStaffActive(staffId, req.body?.userId);
+      return { user: sanitizeUser(user), state: sanitizeStateForClient(erpStore.getState()) };
+    })
+  );
+
+  app.post(
     '/api/branches',
     wrap((req) => {
       requireString(req.body.code, 'code');
@@ -1294,6 +1327,51 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
         trialBalance: computeTrialBalance(state.accounts, state.journalEntries),
         summary: computeFinancialSummary(state.journalEntries, state.invoices),
       };
+    })
+  );
+
+  app.post(
+    '/api/print/receipt',
+    wrap(async (req) => {
+      const invoiceId = requireString(req.body?.invoiceId, 'invoiceId');
+      const state = erpStore.getState();
+      const invoice = state.invoices.find((i) => i.id === invoiceId);
+      if (!invoice) {
+        throw new HttpError(404, 'الفاتورة غير موجودة');
+      }
+      const { host, port } = normalizePrinterTarget(
+        req.body?.host ?? state.config.printerIp,
+        req.body?.port ?? state.config.printerPort
+      );
+      const openDrawer =
+        req.body?.openDrawer !== undefined
+          ? Boolean(req.body.openDrawer)
+          : Boolean(state.config.openDrawerOnCash && invoice.payments.some((p) => p.method === 'CASH'));
+      const payload = buildEscPosReceipt(invoice, state.config, { openDrawer });
+      try {
+        await sendToTcpPrinter(host, port, payload);
+      } catch (err) {
+        throw new HttpError(502, err instanceof Error ? err.message : 'تعذر الاتصال بالطابعة');
+      }
+      return { ok: true, host, port, bytes: payload.length };
+    })
+  );
+
+  app.post(
+    '/api/print/test',
+    wrap(async (req) => {
+      const state = erpStore.getState();
+      const { host, port } = normalizePrinterTarget(
+        req.body?.host ?? state.config.printerIp,
+        req.body?.port ?? state.config.printerPort
+      );
+      const payload = buildEscPosTestPage(state.config);
+      try {
+        await sendToTcpPrinter(host, port, payload);
+      } catch (err) {
+        throw new HttpError(502, err instanceof Error ? err.message : 'تعذر الاتصال بالطابعة');
+      }
+      return { ok: true, host, port, bytes: payload.length };
     })
   );
 

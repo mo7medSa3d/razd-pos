@@ -390,7 +390,7 @@ test('Smart cash tenders return sorted practical denominations starting with exa
 test('formatMoney guards non-finite inputs', () => {
   assert.equal(formatMoney(12345, 'SAR', 'en'), 'SAR 123.45');
   assert.equal(formatMoney(Number.NaN, 'SAR', 'en'), 'SAR 0.00');
-  assert.equal(formatMoney(Number.POSITIVE_INFINITY, 'EGP', 'ar'), '0.00 ج.م');
+  assert.equal(formatMoney(Number.POSITIVE_INFINITY, 'EGP', 'ar'), '0.00\u00A0ج.م');
 });
 
 test('POS modifier deltas and BOM recipe costing calculate exact minor units', () => {

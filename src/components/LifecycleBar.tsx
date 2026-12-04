@@ -46,7 +46,7 @@ export const LifecycleBar: React.FC<LifecycleBarProps> = ({
                 isDanger
                   ? 'bg-destructive/10 font-bold text-destructive dark:bg-destructive/25 dark:text-rose-300'
                   : isCurrent
-                    ? 'bg-primary font-extrabold text-primary-foreground'
+                    ? 'bg-primary font-bold text-primary-foreground'
                     : isDone
                       ? 'bg-accent font-semibold text-accent-foreground'
                       : 'bg-transparent font-medium text-muted-foreground'

@@ -440,7 +440,6 @@ export function buildQrMatrix(payload: string, _size?: number): boolean[][] {
   }
 
   // 8. Evaluate all 8 masks and apply the lowest-penalty mask + format info
-  let bestMask = 0;
   let bestPenalty = Number.POSITIVE_INFINITY;
   let bestGrid: boolean[][] = grid;
 
@@ -452,11 +451,9 @@ export function buildQrMatrix(payload: string, _size?: number): boolean[][] {
     const penalty = evaluatePenalty(candidate);
     if (penalty < bestPenalty) {
       bestPenalty = penalty;
-      bestMask = mask;
       bestGrid = candidate;
     }
   }
-  void bestMask;
 
   return bestGrid;
 }

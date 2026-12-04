@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type {
   AttendanceLog,
   AuditLogEntry,
@@ -53,8 +54,54 @@ import {
   validateJournalLines,
 } from './erpEngine';
 
-const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(process.cwd(), 'data');
-const STORE_PATH = path.join(DATA_DIR, 'razd-store.json');
+function getDataDir(): string {
+  return process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(process.cwd(), 'data');
+}
+
+function getStorePath(): string {
+  return path.join(getDataDir(), 'razd-store.json');
+}
+
+function getDbPath(): string {
+  return path.join(getDataDir(), 'razd.db');
+}
+
+function openSqliteDb(dbPath: string): DatabaseSync {
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    CREATE TABLE IF NOT EXISTS erp_store (
+      id TEXT PRIMARY KEY,
+      state_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS invoices_index (
+      id TEXT PRIMARY KEY,
+      invoice_number TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      branch_id TEXT,
+      total_minor INTEGER NOT NULL,
+      vat_minor INTEGER NOT NULL,
+      doc_type TEXT NOT NULL,
+      tax_status TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_invoices_created ON invoices_index (created_at DESC);
+  `);
+  return db;
+}
+
+function isValidErpState(parsed: unknown): parsed is ErpState {
+  const p = parsed as ErpState | null;
+  return Boolean(
+    p &&
+      p.config &&
+      Array.isArray(p.products) &&
+      Array.isArray(p.branches) &&
+      Array.isArray(p.rawMaterials) &&
+      Array.isArray(p.auditLogs)
+  );
+}
 
 function uid(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -927,56 +974,93 @@ export class ErpStore {
   }
 
   private loadFromDisk(): ErpState {
-    try {
-      if (fs.existsSync(STORE_PATH)) {
-        const raw = fs.readFileSync(STORE_PATH, 'utf8');
-        const parsed = JSON.parse(raw) as ErpState;
-        if (
-          parsed &&
-          parsed.config &&
-          Array.isArray(parsed.products) &&
-          Array.isArray(parsed.branches) &&
-          Array.isArray(parsed.rawMaterials) &&
-          Array.isArray(parsed.auditLogs)
-        ) {
-          return parsed;
+    const dbPath = getDbPath();
+    if (fs.existsSync(dbPath)) {
+      let db: DatabaseSync | null = null;
+      try {
+        db = openSqliteDb(dbPath);
+        const row = db
+          .prepare('SELECT state_json FROM erp_store WHERE id = ?')
+          .get('main') as { state_json?: string } | undefined;
+        if (row?.state_json) {
+          const parsed = JSON.parse(row.state_json) as unknown;
+          if (isValidErpState(parsed)) return parsed;
         }
+      } catch {
+        // fallback to legacy JSON store or clean seed
+      } finally {
+        db?.close();
+      }
+    }
+
+    const storePath = getStorePath();
+    try {
+      if (fs.existsSync(storePath)) {
+        const raw = fs.readFileSync(storePath, 'utf8');
+        const parsed = JSON.parse(raw) as unknown;
+        if (isValidErpState(parsed)) return parsed;
       }
     } catch {
       // fallback to clean seed
     }
-    const seed = createInitialSeedState();
-    this.persist(seed);
-    return seed;
+    // Avoid writing to disk on module import; first mutation will persist to SQLite.
+    return createInitialSeedState();
   }
 
   private persist(nextState: ErpState = this.state): void {
     if (!this.persistEnabled) return;
-    const tmpPath = path.join(
-      DATA_DIR,
-      `razd-store.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
-    );
+    const dataDir = getDataDir();
+    const dbPath = getDbPath();
+    let db: DatabaseSync | null = null;
     try {
-      if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
+      if (!fs.existsSync(dataDir)) {
+        fs.mkdirSync(dataDir, { recursive: true });
       }
-      fs.writeFileSync(tmpPath, JSON.stringify(nextState, null, 2), 'utf8');
-      fs.renameSync(tmpPath, STORE_PATH);
-    } catch (err) {
+      db = openSqliteDb(dbPath);
+      db.exec('BEGIN IMMEDIATE');
       try {
-        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-      } catch {
-        // ignore temp cleanup failure
+        db.prepare('INSERT OR REPLACE INTO erp_store (id, state_json, updated_at) VALUES (?, ?, ?)').run(
+          'main',
+          JSON.stringify(nextState),
+          new Date().toISOString()
+        );
+        db.exec('DELETE FROM invoices_index');
+        const invStmt = db.prepare(
+          'INSERT INTO invoices_index (id, invoice_number, created_at, branch_id, total_minor, vat_minor, doc_type, tax_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        for (const inv of nextState.invoices) {
+          invStmt.run(
+            inv.id,
+            inv.invoiceNumber,
+            inv.createdAt,
+            inv.branchId ?? null,
+            inv.totalMinor,
+            inv.vatMinor,
+            inv.docType,
+            inv.taxStatus
+          );
+        }
+        db.exec('COMMIT');
+      } catch (txErr) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // ignore rollback errors
+        }
+        throw txErr;
       }
-      console.error(
-        JSON.stringify({
+    } catch (err) {
+      process.stderr.write(
+        `${JSON.stringify({
           level: 'error',
-          event: 'erp_store_persist_failed',
-          path: STORE_PATH,
+          ts: new Date().toISOString(),
+          msg: 'erp_store_persist_failed',
+          path: dbPath,
           error: err instanceof Error ? err.message : String(err),
-          timestamp: new Date().toISOString(),
-        })
+        })}\n`
       );
+    } finally {
+      db?.close();
     }
   }
 
@@ -1572,6 +1656,14 @@ export class ErpStore {
         if (branchId === activeBranchId) {
           prod.stockQty = prod.branchStock[branchId];
         }
+        if (prod.recipe && prod.recipe.length > 0) {
+          for (const ing of prod.recipe) {
+            const mat = this.state.rawMaterials.find((r) => r.id === ing.rawMaterialId);
+            if (mat) {
+              mat.stockQty = Math.round((mat.stockQty + ing.qtyPerUnit * item.qty) * 1000) / 1000;
+            }
+          }
+        }
         this.pushStockMovement({
           id: uid('sm'),
           productId: prod.id,
@@ -1588,10 +1680,15 @@ export class ErpStore {
       }
     }
 
-    if (orig.customerId && refundMethod === 'CREDIT') {
+    if (orig.customerId) {
       const cust = this.state.customers.find((c) => c.id === orig.customerId);
       if (cust) {
-        cust.creditBalanceMinor = Math.max(0, cust.creditBalanceMinor - orig.totalMinor);
+        if (refundMethod === 'CREDIT') {
+          cust.creditBalanceMinor = Math.max(0, cust.creditBalanceMinor - orig.totalMinor);
+        }
+        cust.loyaltyPoints = Math.max(0, cust.loyaltyPoints - (orig.pointsEarned ?? 0) + (orig.pointsRedeemed ?? 0));
+        cust.totalSpentMinor = Math.max(0, cust.totalSpentMinor - orig.totalMinor);
+        cust.visitsCount = Math.max(0, cust.visitsCount - 1);
       }
     }
 
@@ -1982,6 +2079,21 @@ export class ErpStore {
     return structuredClone(created);
   }
 
+  toggleProductActive(productId: string, userId?: string): Product {
+    const actor = this.assertManagerOrOwner(userId, true);
+    const prod = this.state.products.find((p) => p.id === productId);
+    if (!prod) throw new Error('المنتج غير موجود');
+    prod.active = !prod.active;
+    this.recordAudit(
+      actor.id,
+      'PRODUCT_TOGGLED',
+      `${prod.active ? 'تفعيل' : 'أرشفة'} المنتج ${prod.nameAr} (${prod.sku})`,
+      'INFO'
+    );
+    this.persist();
+    return structuredClone(prod);
+  }
+
   upsertCustomer(payload: {
     id?: string;
     name: string;
@@ -2182,15 +2294,32 @@ export class ErpStore {
     const quote = this.state.quotations.find((q) => q.id === quoteId);
     if (!quote) throw new Error('عرض السعر غير موجود');
     if (quote.status === 'CONVERTED') throw new Error('تم تحويل عرض السعر مسبقاً');
+    const cust = quote.customerId ? this.state.customers.find((c) => c.id === quote.customerId) : undefined;
+    const liveTotals = computeCartTotals({
+      items: quote.items.map((i) => {
+        const prod = this.state.products.find((p) => p.id === i.productId);
+        const unitPrice = (prod ? prod.priceMinor : i.unitPriceMinor) + computeModifierDeltaMinor(i.modifiers);
+        return { qty: i.qty, unitPriceMinor: unitPrice, lineDiscountMinor: i.lineDiscountMinor ?? 0 };
+      }),
+      cartDiscountMinor: quote.discountMinor,
+      vatBps: this.state.config.vatBps,
+    });
+    const hasBuyerVat = Boolean(cust?.vatNumber?.trim());
     const invoice = this.finalizeSale({
       userId,
-      items: quote.items.map((i) => ({ productId: i.productId, qty: i.qty })),
-      payments: [{ method, amountMinor: quote.totalMinor }],
+      items: quote.items.map((i) => ({
+        productId: i.productId,
+        qty: i.qty,
+        lineDiscountMinor: i.lineDiscountMinor ?? 0,
+        modifiers: i.modifiers,
+        notes: i.notes,
+      })),
+      payments: [{ method, amountMinor: liveTotals.grandTotalMinor }],
       cartDiscountMinor: quote.discountMinor,
       customerId: quote.customerId,
-      invoiceSubtype: quote.customerId ? 'B2B' : 'B2C',
-      buyerName: quote.customerName,
-      buyerVat: this.state.customers.find((c) => c.id === quote.customerId)?.vatNumber || '300000000000003',
+      invoiceSubtype: hasBuyerVat ? 'B2B' : 'B2C',
+      buyerName: hasBuyerVat ? (cust?.name || quote.customerName) : undefined,
+      buyerVat: hasBuyerVat ? cust!.vatNumber.trim() : undefined,
       orderType: 'DELIVERY',
     });
     quote.status = 'CONVERTED';
@@ -2382,6 +2511,17 @@ export class ErpStore {
     if (patch.sellerNameEn !== undefined) this.state.config.sellerNameEn = patch.sellerNameEn.trim() || this.state.config.sellerNameEn;
     if (patch.vatNumber !== undefined) this.state.config.vatNumber = patch.vatNumber.trim();
     if (patch.receiptFooter !== undefined) this.state.config.receiptFooter = patch.receiptFooter.trim();
+    if (patch.printerIp !== undefined) this.state.config.printerIp = patch.printerIp.trim();
+    if (patch.printerPort !== undefined) {
+      const port = Number(patch.printerPort);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error('منفذ الطابعة يجب أن يكون بين 1 و 65535');
+      }
+      this.state.config.printerPort = port;
+    }
+    if (patch.openDrawerOnCash !== undefined) {
+      this.state.config.openDrawerOnCash = Boolean(patch.openDrawerOnCash);
+    }
     this.persist();
     return structuredClone(this.state.config);
   }
@@ -2486,6 +2626,28 @@ export class ErpStore {
     return structuredClone(user);
   }
 
+  toggleStaffActive(staffId: string, actorUserId?: string): StaffUser {
+    const actor = this.assertManagerOrOwner(actorUserId, true);
+    const target = this.state.users.find((u) => u.id === staffId);
+    if (!target) throw new Error('الموظف غير موجود');
+    if (target.active && target.role === 'OWNER') {
+      const activeOwners = this.state.users.filter((u) => u.active && u.role === 'OWNER');
+      if (activeOwners.length <= 1) {
+        throw new Error('لا يمكن تعطيل حساب المالك الوحيد النشط');
+      }
+    }
+    target.active = !target.active;
+    if (!target.active) target.clockedInAt = undefined;
+    this.recordAudit(
+      actor.id,
+      'STAFF_TOGGLED',
+      `${target.active ? 'تفعيل' : 'تعطيل'} حساب الموظف ${target.name}`,
+      'SENSITIVE'
+    );
+    this.persist();
+    return structuredClone(target);
+  }
+
   switchBranch(branchId: string, userId?: string): Branch {
     const actor = this.resolveUser(userId, true);
     const target = this.state.branches.find((b) => b.id === branchId && b.active);
@@ -2494,7 +2656,7 @@ export class ErpStore {
     for (const prod of this.state.products) {
       if (!prod.branchStock) prod.branchStock = {};
       prod.branchStock[prevBranchId] = prod.stockQty;
-      prod.stockQty = prod.branchStock[target.id] ?? prod.stockQty;
+      prod.stockQty = prod.branchStock[target.id] ?? 0;
     }
     this.state.config.activeBranchId = target.id;
     this.state.config.branchName = target.nameAr;
@@ -2930,6 +3092,9 @@ export class ErpStore {
     this.state.attendanceLogs = [];
     this.state.payrollRuns = [];
     this.state.auditLogs = [];
+    for (const u of this.state.users) {
+      u.clockedInAt = undefined;
+    }
     for (const t of this.state.tables) {
       t.status = 'AVAILABLE';
       t.activeOrderLabel = undefined;

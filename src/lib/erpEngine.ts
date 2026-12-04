@@ -529,7 +529,7 @@ export function formatMoney(
   });
   if (lang === 'ar') {
     const sym = currency === 'SAR' ? 'ر.س' : 'ج.م';
-    return `${val} ${sym}`;
+    return `${val}\u00A0${sym}`;
   }
   return `${currency} ${val}`;
 }

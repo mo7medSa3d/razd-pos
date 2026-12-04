@@ -1,6 +1,6 @@
 # RAZD POS & ERP
 
-Multi-module Point-of-Sale and ERP web application (TypeScript, React 19, Vite 6, Tailwind CSS v4, Express 4) supporting double-entry accounting, inventory, purchasing, Kitchen Display System (KDS), customer display, and ZATCA/ETA tax compliance.
+Point-of-Sale and ERP web application built with TypeScript, React 19, Vite 6, Tailwind CSS v4, and Express 4. Includes POS checkout, double-entry accounting, inventory, purchasing, Kitchen Display System (KDS), customer display, and ZATCA/ETA e-invoicing compliance.
 
 ## Requirements
 
@@ -12,25 +12,26 @@ Multi-module Point-of-Sale and ERP web application (TypeScript, React 19, Vite 6
 
 ```bash
 npm ci
-cp .env.example .env
 ```
+
+Configure runtime environment variables in your shell or an `.env` file as listed below.
 
 ## Configuration
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `NODE_ENV` | `production` | Runtime mode (`development` or `production`). |
-| `PORT` | `3000` | HTTP listening port (`1`–`65535`). |
+| `NODE_ENV` | `development` (`production` via `npm start`) | Runtime mode (`development`, `production`, or `test`). |
+| `PORT` | `3000` | HTTP listening port (`1` to `65535`). |
 | `HOST` | `0.0.0.0` | Network interface bind address. |
-| `LOG_LEVEL` | `info` | Structured log verbosity (`debug`, `info`, `warn`, `error`, `silent`). |
+| `LOG_LEVEL` | `info` (`silent` in `test`) | Structured log verbosity (`debug`, `info`, `warn`, `error`, `silent`). |
 | `CORS_ORIGINS` | *(empty)* | Comma-separated allowed CORS origins (empty = same-origin only). |
 | `DATA_DIR` | `./data` | Persistent store directory. |
-| `BACKUP_DIR` | `./backups` | Automated/manual backup directory. |
-| `TENANT_ID` | `razd-tenant-01` | Tenant identifier for deployment isolation. |
+| `TENANT_ID` | `razd-tenant-01` | Tenant identifier stored in terminal config. |
+| `BACKUP_DIR` | `./backups` | Backup directory. |
 | `AUTH_REQUIRED` | `false` | Require authenticated sessions for protected API routes. |
-| `SESSION_SECRET` | *(empty)* | Secret used to sign session tokens (set in production when auth is enabled). |
+| `SESSION_SECRET` | *(empty)* | Session signing secret (minimum 16 characters required when `AUTH_REQUIRED=true` in production). |
 | `TRUST_PROXY` | `false` | Trust reverse-proxy `X-Forwarded-*` headers. |
-| `ALLOW_DEMO_RESET` | `false` | Permit resetting store data to demo fixtures. |
+| `ALLOW_DEMO_RESET` | `false` in production (`true` otherwise) | Permit resetting store data to default fixtures. |
 
 ## Run
 
@@ -43,13 +44,25 @@ npm run build
 npm start
 ```
 
-## Test & Verify
+## Test
 
 ```bash
 npm run lint   # TypeScript type-check (tsc --noEmit)
-npm test       # Unit & server test suite
-npm run build  # Production bundle build
+npm test       # Unit and server test suite
 ```
+
+## Demo data (screenshots / portfolio)
+
+```bash
+# Stop the dev server first: an open server writes its in-memory state back on exit.
+npm run seed:demo
+npm run dev
+```
+
+The seeder rebuilds the store from the built-in fixtures and adds 18 products (each with a
+product photo), 12 customers, ~5 weeks of sales, expenses, payroll, purchase orders, shifts
+and KDS tickets. The previous `data/razd-store.json` is copied into `data/` before it is replaced.
+Product photo sources and licenses are listed in `src/assets/images/CREDITS.md`.
 
 ## Deploy
 

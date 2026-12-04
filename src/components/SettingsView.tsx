@@ -9,13 +9,15 @@ import {
   Moon,
   Globe,
   Building,
+  Printer,
 } from 'lucide-react';
-import type { CountryCode, ErpState, UserRole } from '../types/erp';
+import type { CountryCode, ErpState, StaffUser, UserRole } from '../types/erp';
 import { formatMoney } from '../lib/erpEngine';
 import { apiPost } from '../lib/api';
 
 interface SettingsViewProps {
   state: ErpState;
+  activeUser: StaffUser;
   lang: 'ar' | 'en';
   darkMode: boolean;
   onToggleLang: () => void;
@@ -27,6 +29,7 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   state,
+  activeUser,
   lang,
   darkMode,
   onToggleLang,
@@ -41,6 +44,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [branchName, setBranchName] = useState(state.config.branchName);
   const [vatNumber, setVatNumber] = useState(state.config.vatNumber);
   const [country, setCountry] = useState<CountryCode>(state.config.country);
+  const [receiptFooter, setReceiptFooter] = useState(state.config.receiptFooter ?? '');
+  const [printerIp, setPrinterIp] = useState(state.config.printerIp ?? '');
+  const [printerPort, setPrinterPort] = useState(String(state.config.printerPort ?? 9100));
+  const [openDrawerOnCash, setOpenDrawerOnCash] = useState(Boolean(state.config.openDrawerOnCash));
+  const [testingPrinter, setTestingPrinter] = useState(false);
+  const [togglingStaffId, setTogglingStaffId] = useState<string | null>(null);
+  const canManageStaff = activeUser.role === 'OWNER' || activeUser.role === 'MANAGER';
 
   const [staffName, setStaffName] = useState('');
   const [staffRole, setStaffRole] = useState<UserRole>('CASHIER');
@@ -64,7 +74,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setBranchName(state.config.branchName);
     setVatNumber(state.config.vatNumber);
     setCountry(state.config.country);
-  }, [state.config.sellerName, state.config.branchName, state.config.vatNumber, state.config.country]);
+    setReceiptFooter(state.config.receiptFooter ?? '');
+    setPrinterIp(state.config.printerIp ?? '');
+    setPrinterPort(String(state.config.printerPort ?? 9100));
+    setOpenDrawerOnCash(Boolean(state.config.openDrawerOnCash));
+  }, [
+    state.config.sellerName,
+    state.config.branchName,
+    state.config.vatNumber,
+    state.config.country,
+    state.config.receiptFooter,
+    state.config.printerIp,
+    state.config.printerPort,
+    state.config.openDrawerOnCash,
+  ]);
 
   const pendingTaxCount = state.invoices.filter((i) => i.taxStatus !== 'SUBMITTED').length;
   const activeVatPct = Math.min(100, Math.max(0, (Number.isFinite(state.config.vatBps) ? state.config.vatBps : 0) / 100));
@@ -93,6 +116,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       );
       return;
     }
+    const cleanPort = printerPort.trim() ? Number(printerPort.trim()) : 9100;
+    if (!Number.isInteger(cleanPort) || cleanPort < 1 || cleanPort > 65535) {
+      onNotify(isAr ? 'منفذ الطابعة يجب أن يكون بين 1 و 65535' : 'Printer port must be between 1 and 65535', 'error');
+      return;
+    }
     setSavingConfig(true);
     try {
       const res = await apiPost<{ state: ErpState }>('/api/config', {
@@ -100,6 +128,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         branchName: cleanBranch,
         vatNumber: cleanVat,
         country,
+        receiptFooter: receiptFooter.trim(),
+        printerIp: printerIp.trim(),
+        printerPort: cleanPort,
+        openDrawerOnCash,
       });
       onStateRefresh(res.state);
       onNotify(
@@ -109,9 +141,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر حفظ الإعدادات' : 'Failed to save settings', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر حفظ الإعدادات. حاول مرة أخرى.' : 'Could not save settings. Try again.', 'error');
     } finally {
       setSavingConfig(false);
+    }
+  };
+
+  const handleTestPrinter = async () => {
+    if (testingPrinter) return;
+    const host = printerIp.trim();
+    const port = printerPort.trim() ? Number(printerPort.trim()) : 9100;
+    if (!host) {
+      onNotify(isAr ? 'أدخل عنوان IP للطابعة أولاً' : 'Enter thermal printer IP first', 'error');
+      return;
+    }
+    setTestingPrinter(true);
+    try {
+      const res = await apiPost<{ host: string; port: number }>('/api/print/test', { host, port });
+      onNotify(
+        isAr ? `تم إرسال صفحة الاختبار إلى ${res.host}:${res.port}` : `Test receipt sent to ${res.host}:${res.port}`,
+        'ok'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر الاتصال بالطابعة' : 'Printer connection failed', 'error');
+    } finally {
+      setTestingPrinter(false);
     }
   };
 
@@ -128,7 +182,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إرسال الطابور' : 'Failed to submit tax queue', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إرسال طابور الضريبة. حاول مرة أخرى.' : 'Could not submit tax queue. Try again.', 'error');
     } finally {
       setDrainingTax(false);
     }
@@ -153,13 +207,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         name: cleanName,
         role: staffRole,
         pin: cleanPin,
+        userId: activeUser.id,
       });
       setStaffName('');
       setStaffPin('');
       onStateRefresh(res.state);
       onNotify(isAr ? 'تمت إضافة الموظف بنجاح' : 'Staff member added', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إضافة الموظف' : 'Failed to add staff member', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إضافة الموظف. حاول مرة أخرى.' : 'Could not add staff member. Try again.', 'error');
     } finally {
       setAddingStaff(false);
     }
@@ -193,9 +248,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم حفظ كوبون الخصم بنجاح' : 'Coupon saved', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر حفظ الكوبون' : 'Failed to save coupon', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر حفظ الكوبون. حاول مرة أخرى.' : 'Could not save coupon. Try again.', 'error');
     } finally {
       setSavingCoupon(false);
+    }
+  };
+
+  const handleToggleStaff = async (id: string) => {
+    if (togglingStaffId) return;
+    setTogglingStaffId(id);
+    try {
+      const res = await apiPost<{ user: StaffUser; state: ErpState }>(`/api/staff/${id}/toggle`, {
+        userId: activeUser.id,
+      });
+      onStateRefresh(res.state);
+      onNotify(
+        res.user.active
+          ? (isAr ? `تم تفعيل حساب ${res.user.name}` : `Activated ${res.user.name}`)
+          : (isAr ? `تم تعطيل حساب ${res.user.name}` : `Deactivated ${res.user.name}`),
+        'ok'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحديث حالة الموظف. حاول مرة أخرى.' : 'Could not update staff status. Try again.', 'error');
+    } finally {
+      setTogglingStaffId(null);
     }
   };
 
@@ -206,7 +282,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const res = await apiPost<{ state: ErpState }>(`/api/coupons/${id}/toggle`);
       onStateRefresh(res.state);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تعديل حالة الكوبون' : 'Failed to toggle coupon', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحديث حالة الكوبون. حاول مرة أخرى.' : 'Could not update coupon status. Try again.', 'error');
     } finally {
       setTogglingCouponId(null);
     }
@@ -303,7 +379,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={onOpenOnboarding}
-              className="inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-extrabold text-primary-foreground shadow-2xs hover:bg-[#9ee22d]"
+              className="inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground shadow-2xs hover:bg-[#9ee22d]"
             >
               <Building className="h-3.5 w-3.5" aria-hidden="true" />
               {isAr ? 'معالج التهيئة السريع' : 'Store Setup Wizard'}
@@ -406,9 +482,66 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) => setCountry(e.target.value as CountryCode)}
                   className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground"
                 >
-                  <option value="KSA">{isAr ? 'السعودية — ZATCA (15% · ر.س)' : 'Saudi Arabia — ZATCA (15% SAR)'}</option>
-                  <option value="EGY">{isAr ? 'مصر — ETA (14% · ج.م)' : 'Egypt — ETA (14% EGP)'}</option>
+                  <option value="KSA">{isAr ? 'السعودية · ZATCA (15% · ر.س)' : 'Saudi Arabia · ZATCA (15% SAR)'}</option>
+                  <option value="EGY">{isAr ? 'مصر · ETA (14% · ج.م)' : 'Egypt · ETA (14% EGP)'}</option>
                 </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-muted-foreground">
+                  {isAr ? 'عبارة تذييل الفاتورة المطبوعة' : 'Printed Receipt Footer'}
+                </label>
+                <input
+                  value={receiptFooter}
+                  onChange={(e) => setReceiptFooter(e.target.value)}
+                  placeholder={isAr ? 'شكراً لزيارتكم · نتشرف بخدمتكم دائماً' : 'Thank you for your visit'}
+                  className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-muted-foreground">
+                  {isAr ? 'IP طابعة الشبكة الحرارية (ESC/POS)' : 'Thermal Printer IP (ESC/POS)'}
+                </label>
+                <input
+                  value={printerIp}
+                  onChange={(e) => setPrinterIp(e.target.value)}
+                  placeholder="192.168.1.200"
+                  dir="ltr"
+                  className="h-10 w-full rounded-xl border border-input bg-card px-3 font-mono-num text-sm text-foreground"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-muted-foreground">
+                  {isAr ? 'المنفذ (Port)' : 'TCP Port'}
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    value={printerPort}
+                    onChange={(e) => setPrinterPort(e.target.value)}
+                    placeholder="9100"
+                    dir="ltr"
+                    className="h-10 w-24 rounded-xl border border-input bg-card px-3 font-mono-num text-sm text-foreground"
+                  />
+                  <button
+                    type="button"
+                    disabled={testingPrinter || !printerIp.trim()}
+                    onClick={handleTestPrinter}
+                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-muted px-3 text-xs font-bold text-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-45"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    {testingPrinter ? (isAr ? 'جاري الاختبار...' : 'Testing...') : isAr ? 'اختبار الطابعة' : 'Test Print'}
+                  </button>
+                </div>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={openDrawerOnCash}
+                    onChange={(e) => setOpenDrawerOnCash(e.target.checked)}
+                    className="h-4 w-4 accent-[#166534] dark:accent-[#aff33e]"
+                  />
+                  {isAr ? 'فتح درج النقدية تلقائياً عند الدفع الكاش' : 'Open cash drawer automatically on cash sales'}
+                </label>
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
@@ -475,9 +608,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="font-semibold text-foreground">{u.name}</div>
                     <div className="text-muted-foreground">{u.role}</div>
                   </div>
-                  <span className="font-mono-num text-muted-foreground" aria-label={isAr ? 'رمز PIN محمي' : 'PIN configured'}>
-                    PIN: {'•'.repeat(Math.min(6, Math.max(4, u.pin?.length ?? 4)))}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono-num text-muted-foreground" aria-label={isAr ? 'رمز PIN محمي' : 'PIN configured'}>
+                      PIN: ••••
+                    </span>
+                    {canManageStaff && u.id !== activeUser.id && (
+                      <button
+                        type="button"
+                        disabled={togglingStaffId === u.id}
+                        onClick={() => handleToggleStaff(u.id)}
+                        className={`font-bold transition-colors disabled:opacity-50 ${
+                          u.active ? 'text-accent-foreground' : 'text-destructive dark:text-rose-400'
+                        }`}
+                      >
+                        {u.active ? (isAr ? 'نشط' : 'Active') : (isAr ? 'معطّل' : 'Inactive')}
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

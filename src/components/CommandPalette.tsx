@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Search, ArrowLeft, X } from 'lucide-react';
 import type { ErpState } from '../types/erp';
 import { formatMoney } from '../lib/erpEngine';
-import { ODOO_MODULES, OdooModuleGlyph } from './OdooIcons';
+import { RAZD_MODULES, RazdModuleGlyph } from './RazdIcons';
 
 export type WorkspaceTab =
   | 'pos'
@@ -62,9 +62,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const q = query.trim().toLowerCase();
 
   const matchedNav = useMemo(() => {
-    const items = ODOO_MODULES.map((m) => ({
+    const items = RAZD_MODULES.map((m) => ({
       id: m.id,
-      label: isAr ? `${m.labelAr} — ${m.descAr}` : `${m.labelEn} — ${m.descEn}`,
+      label: isAr ? `${m.labelAr} · ${m.descAr}` : `${m.labelEn} · ${m.descEn}`,
     }));
     return q ? items.filter((n) => n.label.toLowerCase().includes(q)) : items;
   }, [q, isAr]);
@@ -185,7 +185,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className="animate-backdrop-enter fixed inset-0 z-50 flex items-start justify-center bg-slate-950/75 px-4 pt-[12vh]"
+      className="animate-backdrop-enter fixed inset-0 z-50 flex items-start justify-center bg-black/75 px-4 pt-[12vh]"
       onClick={onClose}
       onKeyDown={handleKeyDown}
       role="dialog"
@@ -273,7 +273,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                         }`}
                       >
                         <span className="flex items-center gap-2.5">
-                          <OdooModuleGlyph id={item.id} size="sm" />
+                          <RazdModuleGlyph id={item.id} size="sm" />
                           {item.label}
                         </span>
                         <ArrowLeft

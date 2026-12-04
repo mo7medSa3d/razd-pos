@@ -1,7 +1,7 @@
 {
   "name": "razd-pos-erp",
   "private": true,
-  "version": "8.0.0",
+  "version": "8.1.0",
   "type": "module",
   "engines": {
     "node": ">=18.18.0"
@@ -11,7 +11,8 @@
     "build": "vite build",
     "start": "node -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync(process.execPath, ['--import', 'tsx', 'server.ts'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production' } }); process.exit(r.status ?? 1);\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/erpEngine.test.ts src/lib/erpStore.test.ts server.test.ts"
+    "test": "tsx --test src/lib/erpEngine.test.ts src/lib/erpStore.test.ts server.test.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {
     "express": "^4.21.2",

@@ -4,8 +4,7 @@ import type { CustomerDisplayState, ErpState, KdsOrder, KdsStatus } from '../typ
 import { formatMoney } from '../lib/erpEngine';
 import { QrCodeSvg } from './QrCodeSvg';
 import { apiPost, apiRequest, type BootstrapResponse } from '../lib/api';
-import { LifecycleBar } from './LifecycleBar';
-import { RazdLogoMark } from './OdooIcons';
+import { RazdLogoMark } from './RazdIcons';
 import { localizeActiveBranch, localizeItemName, localizeSellerName } from '../lib/i18n';
 import { playKdsAlert } from '../lib/sound';
 
@@ -129,7 +128,7 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحديث حالة الطلب' : 'Failed to update order status', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحديث حالة الطلب. حاول مرة أخرى.' : 'Could not update order status. Try again.', 'error');
     } finally {
       setBumpingIds((prev) => {
         const next = { ...prev };
@@ -151,12 +150,12 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
     return (
       <div
         key={ord.id}
-        className="animate-line-pop shadow-surface flex flex-col justify-between rounded-[var(--radius)] border border-border bg-card p-4 transition-all hover:border-primary/60"
+        className="animate-line-pop shadow-surface flex flex-col justify-between rounded-[var(--radius)] border border-border bg-card p-4 transition-colors hover:border-primary/60"
       >
         <div>
           <div className="flex items-start justify-between border-b border-border pb-3">
             <div>
-              <div className="font-mono-num text-base font-extrabold text-foreground">
+              <div className="font-mono-num text-base font-bold text-foreground">
                 {ord.invoiceNumber}
               </div>
               <div className="mt-0.5 text-xs text-muted-foreground">
@@ -223,45 +222,12 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
             </div>
           </div>
 
-          <div className="mt-2.5">
-            <LifecycleBar
-              compact
-              stages={[
-                {
-                  id: 'new',
-                  label: isAr ? 'جديد' : 'New',
-                  status: ord.status === 'NEW' ? 'current' : 'done',
-                },
-                {
-                  id: 'prep',
-                  label: isAr ? 'تحضير' : 'Prep',
-                  status:
-                    ord.status === 'PREPARING'
-                      ? 'current'
-                      : ord.status === 'READY' || ord.status === 'SERVED'
-                        ? 'done'
-                        : 'upcoming',
-                },
-                {
-                  id: 'ready',
-                  label: isAr ? 'جاهز' : 'Ready',
-                  status:
-                    ord.status === 'READY'
-                      ? 'current'
-                      : ord.status === 'SERVED'
-                        ? 'done'
-                        : 'upcoming',
-                },
-              ]}
-            />
-          </div>
-
           <ul className="my-3.5 space-y-2.5">
             {filteredItems.map((it, idx) => (
               <li key={idx} className="flex items-start justify-between gap-2 text-sm">
                 <div>
                   <div className="font-bold text-foreground">
-                    <span className="font-mono-num rounded-md bg-accent px-1.5 py-0.5 text-xs font-extrabold text-accent-foreground">
+                    <span className="font-mono-num rounded-md bg-accent px-1.5 py-0.5 text-xs font-bold text-accent-foreground">
                       {it.qty}×
                     </span>{' '}
                     {localizeItemName(state, it.nameAr, it.nameEn, lang)}
@@ -291,7 +257,7 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
               type="button"
               disabled={isBumping}
               onClick={() => handleBump(ord.id, 'PREPARING')}
-              className="h-10.5 w-full rounded-xl bg-secondary text-xs font-bold text-secondary-foreground shadow-2xs transition-colors hover:bg-[#1e293b] active:scale-[0.985] disabled:opacity-50"
+              className="h-10.5 w-full rounded-xl bg-secondary text-xs font-bold text-secondary-foreground shadow-2xs transition-colors hover:bg-secondary/90 active:scale-[0.985] disabled:opacity-50"
             >
               {isAr ? 'بدء التحضير' : 'Start Preparing'}
             </button>
@@ -301,7 +267,7 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
               type="button"
               disabled={isBumping}
               onClick={() => handleBump(ord.id, 'READY')}
-              className="h-10.5 w-full rounded-xl bg-primary text-xs font-extrabold text-primary-foreground shadow-[0_3px_12px_rgba(175,243,62,0.3)] transition-colors hover:bg-[#9ee22d] active:scale-[0.985] disabled:opacity-50"
+              className="h-10.5 w-full rounded-xl bg-primary text-xs font-bold text-primary-foreground shadow-[0_3px_12px_rgba(175,243,62,0.3)] transition-colors hover:bg-[#9ee22d] active:scale-[0.985] disabled:opacity-50"
             >
               {isAr ? 'تم التحضير (جاهز)' : 'Mark Ready'}
             </button>
@@ -329,14 +295,14 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
     <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-3 lg:px-6">
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
-          <h1 className="shrink-0 text-base font-extrabold text-foreground sm:text-lg">
+          <h1 className="shrink-0 text-base font-bold text-foreground sm:text-lg">
             {isAr ? 'شاشات التشغيل الحية' : 'Live Operational Screens'}
           </h1>
           <div className="no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-muted p-1">
             <button
               type="button"
               onClick={() => setScreen('kds')}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                 screen === 'kds'
                   ? 'bg-primary text-primary-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -348,7 +314,7 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
             <button
               type="button"
               onClick={() => setScreen('customer')}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                 screen === 'customer'
                   ? 'bg-primary text-primary-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -433,11 +399,11 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
               >
                 <div className="flex items-center gap-2">
                   <BellRing className="h-4 w-4 text-foreground stroke-[2.2]" />
-                  <h2 className="text-sm font-extrabold text-foreground">
+                  <h2 className="text-sm font-bold text-foreground">
                     {isAr ? 'طلبات جديدة' : 'New Incoming'}
                   </h2>
                 </div>
-                <span className="font-mono-num rounded-lg bg-muted px-2 py-0.5 text-xs font-extrabold text-foreground">
+                <span className="font-mono-num rounded-lg bg-muted px-2 py-0.5 text-xs font-bold text-foreground">
                   {newOrders.length}
                 </span>
               </div>
@@ -463,11 +429,11 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
               >
                 <div className="flex items-center gap-2">
                   <Flame className="h-4 w-4 text-amber-500 stroke-[2.2]" />
-                  <h2 className="text-sm font-extrabold text-foreground">
+                  <h2 className="text-sm font-bold text-foreground">
                     {isAr ? 'قيد التحضير' : 'In Preparation'}
                   </h2>
                 </div>
-                <span className="font-mono-num rounded-lg bg-amber-500/15 px-2 py-0.5 text-xs font-extrabold text-amber-700 dark:text-amber-300">
+                <span className="font-mono-num rounded-lg bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-300">
                   {prepOrders.length}
                 </span>
               </div>
@@ -493,11 +459,11 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
               >
                 <div className="flex items-center gap-2">
                   <CheckCheck className="h-4 w-4 text-accent-foreground stroke-[2.3]" />
-                  <h2 className="text-sm font-extrabold text-foreground">
+                  <h2 className="text-sm font-bold text-foreground">
                     {isAr ? 'جاهز للتسليم' : 'Ready for Pickup'}
                   </h2>
                 </div>
-                <span className="font-mono-num rounded-lg bg-accent px-2 py-0.5 text-xs font-extrabold text-accent-foreground">
+                <span className="font-mono-num rounded-lg bg-accent px-2 py-0.5 text-xs font-bold text-accent-foreground">
                   {readyOrders.length}
                 </span>
               </div>
@@ -516,20 +482,20 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
             </section>
           </div>
         ) : (
-          <div className="flex min-h-[540px] w-full flex-col overflow-hidden rounded-[var(--radius)] border border-slate-800 bg-[#020617] text-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 px-8 py-5">
+          <div className="shadow-surface flex min-h-[540px] w-full flex-col overflow-hidden rounded-[var(--radius)] border border-border bg-card text-foreground">
+            <div className="flex items-center justify-between border-b border-border px-8 py-5">
               <div className="flex items-center gap-3">
                 <RazdLogoMark size="md" />
                 <div>
-                  <div className="text-lg font-extrabold tracking-tight">
+                  <div className="text-lg font-bold tracking-tight text-foreground">
                     {localizeSellerName(state, lang)}
                   </div>
-                  <div className="text-xs text-slate-400">
+                  <div className="text-xs text-muted-foreground">
                     {localizeActiveBranch(state, lang)}
                   </div>
                 </div>
               </div>
-              <div className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">
+              <div className="rounded-xl border border-primary/40 bg-accent px-3 py-1.5 text-xs font-bold text-accent-foreground">
                 {display.mode === 'RECEIPT'
                   ? isAr
                     ? 'شكراً لزيارتكم'
@@ -544,16 +510,16 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
               </div>
             </div>
 
-            <div className="grid flex-1 grid-cols-1 divide-y divide-slate-800 md:grid-cols-[1.45fr_1fr] md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
+            <div className="grid flex-1 grid-cols-1 divide-y divide-border md:grid-cols-[1.45fr_1fr] md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
               <div className="flex flex-col justify-between p-8">
                 {display.items.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center text-center">
-                    <div className="text-2xl font-extrabold text-white">
+                    <div className="text-2xl font-bold text-foreground">
                       {isAr
                         ? `مرحباً بكم في ${localizeSellerName(state, lang)}`
                         : `Welcome to ${localizeSellerName(state, lang)}`}
                     </div>
-                    <p className="mt-2 text-sm text-slate-400">
+                    <p className="mt-2 text-sm text-muted-foreground">
                       {isAr
                         ? 'ستظهر تفاصيل طلبك والإجمالي هنا لحظياً أثناء مسح الأصناف.'
                         : 'Your items and total will appear here live as we scan.'}
@@ -562,25 +528,25 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
                 ) : (
                   <>
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between text-xs font-semibold text-slate-400">
+                      <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
                         <span>{isAr ? 'تفاصيل الطلب' : 'Order Items'}</span>
                         <span className="font-mono-num">
                           {display.items.reduce((s, it) => s + it.qty, 0)}{' '}
                           {isAr ? 'أصناف' : 'items'}
                         </span>
                       </div>
-                      <div className="divide-y divide-slate-800/80">
+                      <div className="divide-y divide-border">
                         {display.items.map((item, idx) => (
                           <div key={idx} className="flex items-center justify-between gap-4 py-3.5 text-base">
                             <div className="flex min-w-0 items-center gap-2.5">
-                              <span className="font-mono-num shrink-0 rounded-lg bg-primary/15 px-2 py-0.5 text-xs font-extrabold text-primary">
+                              <span className="font-mono-num shrink-0 rounded-lg bg-accent px-2 py-0.5 text-xs font-bold text-accent-foreground">
                                 {item.qty}×
                               </span>
-                              <span className="truncate font-semibold text-white">
+                              <span className="truncate font-semibold text-foreground">
                                 {localizeItemName(state, item.nameAr, item.nameEn, lang)}
                               </span>
                             </div>
-                            <span className="font-mono-num shrink-0 font-bold text-white">
+                            <span className="font-mono-num shrink-0 font-bold text-foreground">
                               {formatMoney(item.lineTotalMinor, state.config.currency, lang)}
                             </span>
                           </div>
@@ -588,28 +554,28 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-6 space-y-2 border-t border-slate-800 pt-4 text-sm">
-                      <div className="flex items-center justify-between text-slate-400">
+                    <div className="mt-6 space-y-2 border-t border-border pt-4 text-sm">
+                      <div className="flex items-center justify-between text-muted-foreground">
                         <span>{isAr ? 'المجموع الفرعي' : 'Subtotal'}</span>
-                        <span className="font-mono-num font-semibold text-slate-200">
+                        <span className="font-mono-num font-semibold text-foreground">
                           {formatMoney(display.subtotalMinor, state.config.currency, lang)}
                         </span>
                       </div>
                       {display.discountMinor > 0 && (
-                        <div className="flex items-center justify-between text-primary">
+                        <div className="flex items-center justify-between text-accent-foreground">
                           <span>{isAr ? 'الخصم' : 'Discount'}</span>
                           <span className="font-mono-num font-semibold">
                             -{formatMoney(display.discountMinor, state.config.currency, lang)}
                           </span>
                         </div>
                       )}
-                      <div className="flex items-center justify-between text-slate-400">
+                      <div className="flex items-center justify-between text-muted-foreground">
                         <span>
                           {isAr
                             ? `ضريبة القيمة المضافة (${(state.config.vatBps / 100).toFixed(0)}%)`
                             : `VAT (${(state.config.vatBps / 100).toFixed(0)}%)`}
                         </span>
-                        <span className="font-mono-num font-semibold text-slate-200">
+                        <span className="font-mono-num font-semibold text-foreground">
                           {formatMoney(display.vatMinor, state.config.currency, lang)}
                         </span>
                       </div>
@@ -618,23 +584,23 @@ export const LiveScreensView: React.FC<LiveScreensViewProps> = ({
                 )}
               </div>
 
-              <div className="flex flex-col items-center justify-center bg-[#0f172a] p-8 text-center">
-                <div className="text-xs font-semibold text-slate-400">
+              <div className="flex flex-col items-center justify-center bg-muted/50 p-8 text-center">
+                <div className="text-xs font-semibold text-muted-foreground">
                   {isAr ? 'الإجمالي شامل الضريبة' : 'Total Incl. VAT'}
                 </div>
-                <div className="mt-2 font-mono-num text-5xl font-extrabold tracking-tight text-primary">
+                <div className="mt-2 font-mono-num text-5xl font-bold tracking-tight text-[#166534] dark:text-primary">
                   {formatMoney(display.totalMinor, state.config.currency, lang)}
                 </div>
-                <div className="mt-2 font-mono-num text-xs text-slate-400">
+                <div className="mt-2 font-mono-num text-xs text-muted-foreground">
                   {isAr ? 'الضريبة:' : 'VAT:'}{' '}
                   {formatMoney(display.vatMinor, state.config.currency, lang)}
                 </div>
                 {display.mode === 'RECEIPT' && display.lastQrCodeBase64 && (
                   <div className="mt-6 flex flex-col items-center gap-2">
-                    <div className="rounded-2xl bg-white p-2.5 shadow-lg">
+                    <div className="rounded-2xl border border-border bg-white p-2.5 shadow-sm">
                       <QrCodeSvg value={display.lastQrCodeBase64} size={144} />
                     </div>
-                    <div className="font-mono-num text-xs text-slate-300">
+                    <div className="font-mono-num text-xs text-muted-foreground">
                       {display.lastInvoiceNumber}
                     </div>
                   </div>

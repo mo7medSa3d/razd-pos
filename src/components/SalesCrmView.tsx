@@ -79,7 +79,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
     e.preventDefault();
     if (busyKey || !returnTarget) return;
     if (returnTarget.docType === 'CREDIT_NOTE' || returnedInvoiceIds.has(returnTarget.id)) {
-      onNotify(isAr ? 'تم إصدار إشعار دائن لهذه الفاتورة مسبقاً' : 'Credit note already issued for this invoice', 'error');
+      onNotify(isAr ? 'تم إصدار إشعار دائن لهذه الفاتورة مسبقاً. اختر فاتورة أخرى.' : 'Credit note already issued for this invoice. Select a different invoice.', 'error');
       setReturnTarget(null);
       return;
     }
@@ -109,7 +109,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إصدار الإشعار الدائن' : 'Failed to issue credit note', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إصدار الإشعار الدائن. حاول مرة أخرى.' : 'Could not issue credit note. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -131,7 +131,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحويل عرض السعر' : 'Failed to convert quotation', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحويل عرض السعر. حاول مرة أخرى.' : 'Could not convert quotation. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -170,7 +170,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم حفظ بيانات العميل بنجاح' : 'Customer saved', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر حفظ العميل' : 'Failed to save customer', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر حفظ بيانات العميل. حاول مرة أخرى.' : 'Could not save customer. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -208,7 +208,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تسجيل الدفعة' : 'Failed to record debt payment', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تسجيل الدفعة. حاول مرة أخرى.' : 'Could not record payment. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -233,7 +233,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                   subTab === t.id
                     ? 'bg-primary text-primary-foreground shadow-2xs'
                     : 'text-muted-foreground hover:text-foreground'
@@ -261,7 +261,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                     const text = await file.text();
                     const grid = parseCsv(text);
                     if (grid.length === 0) {
-                      onNotify(isAr ? 'الملف فارغ' : 'CSV file is empty', 'error');
+                      onNotify(isAr ? 'ملف CSV فارغ. اختر ملفاً يحتوي على صف واحد على الأقل.' : 'CSV file is empty. Upload a file with at least one row.', 'error');
                       return;
                     }
                     const first = grid[0].map((c) => c.toLowerCase());
@@ -288,7 +288,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                     );
                   } catch (err) {
                     onNotify(
-                      err instanceof Error ? err.message : isAr ? 'فشل استيراد CSV' : 'CSV import failed',
+                      err instanceof Error ? err.message : isAr ? 'تعذر استيراد ملف CSV. تحقق من التنسيق وحاول مرة أخرى.' : 'Could not import CSV. Check the file format and try again.',
                       'error'
                     );
                   }
@@ -311,7 +311,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
               const dateTag = new Date().toISOString().slice(0, 10);
               if (subTab === 'customers') {
                 if (state.customers.length === 0) {
-                  onNotify(isAr ? 'لا يوجد عملاء لتصديرهم' : 'No customers to export', 'error');
+                  onNotify(isAr ? 'لا يوجد عملاء لتصديرهم. أضف عميلاً أولاً.' : 'No customers to export. Add a customer first.', 'error');
                   return;
                 }
                 downloadCsv(
@@ -329,7 +329,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                 );
               } else if (subTab === 'quotations') {
                 if (state.quotations.length === 0) {
-                  onNotify(isAr ? 'لا توجد عروض أسعار لتصديرها' : 'No quotations to export', 'error');
+                  onNotify(isAr ? 'لا توجد عروض أسعار لتصديرها. أنشئ عرض سعر أولاً.' : 'No quotations to export. Create a quotation first.', 'error');
                   return;
                 }
                 downloadCsv(
@@ -347,7 +347,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                 );
               } else {
                 if (state.invoices.length === 0) {
-                  onNotify(isAr ? 'لا توجد فواتير لتصديرها' : 'No invoices to export', 'error');
+                  onNotify(isAr ? 'لا توجد فواتير لتصديرها. سجّل فاتورة أولاً.' : 'No invoices to export. Record a sale first.', 'error');
                   return;
                 }
                 downloadCsv(
@@ -378,7 +378,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
             <button
               type="button"
               onClick={() => setShowCustModal(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-2xs transition-all hover:bg-[#9ee22d] active:scale-[0.98]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-[#9ee22d] active:scale-[0.98]"
             >
               <UserPlus strokeWidth={2.2} className="h-3.5 w-3.5" />
               {isAr ? 'إضافة عميل جديد' : 'Add Customer'}
@@ -711,7 +711,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
 
       {returnTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setReturnTarget(null)}
           role="dialog"
           aria-modal="true"
@@ -791,7 +791,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
 
       {showCustModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setShowCustModal(false)}
           role="dialog"
           aria-modal="true"
@@ -883,7 +883,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
 
       {debtCustomer && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setDebtTargetId(null)}
           role="dialog"
           aria-modal="true"
@@ -895,7 +895,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
           >
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-base font-bold text-popover-foreground">
-                {isAr ? `تحصيل دفعة — ${debtCustomer.name}` : `Collect Debt — ${debtCustomer.name}`}
+                {isAr ? `تحصيل دفعة · ${debtCustomer.name}` : `Collect Debt · ${debtCustomer.name}`}
               </h3>
               <button
                 type="button"

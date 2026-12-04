@@ -24,6 +24,9 @@ export interface TerminalConfig {
   loyaltyUnitMinor: number; // earn 1 point per 10.00 (1000 minor)
   loyaltyPointValueMinor: number; // 1 point = 0.50 (50 minor)
   receiptFooter: string;
+  printerIp?: string;
+  printerPort?: number;
+  openDrawerOnCash?: boolean;
 }
 
 export interface Branch {

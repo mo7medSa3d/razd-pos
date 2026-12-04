@@ -67,7 +67,9 @@ class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ViewErrorBound
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('[RAZD] Failed to load workspace view:', error, info.componentStack);
+    if (import.meta.env.DEV) {
+      console.error('[RAZD] Failed to load workspace view:', error, info.componentStack);
+    }
   }
 
   componentDidUpdate(prevProps: ViewErrorBoundaryProps) {
@@ -105,7 +107,7 @@ class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ViewErrorBound
             <button
               type="button"
               onClick={this.handleReload}
-              className="rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground hover:bg-[#9ee22d]"
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-[#9ee22d]"
             >
               {isAr ? 'إعادة تحميل الشاشة' : 'Reload view'}
             </button>
@@ -126,11 +128,11 @@ import { ReceiptModal } from './components/ReceiptModal';
 import { CommandPalette, type WorkspaceTab } from './components/CommandPalette';
 import {
   AppGridGlyph,
-  ODOO_MODULES,
-  OdooAppLauncher,
-  OdooModuleGlyph,
+  RAZD_MODULES,
+  RazdAppLauncher,
+  RazdModuleGlyph,
   RazdLogoMark,
-} from './components/OdooIcons';
+} from './components/RazdIcons';
 
 function readStorage(key: string): string | null {
   try {
@@ -199,6 +201,12 @@ export default function App() {
   const [branchMenuOpen, setBranchMenuOpen] = useState(false);
 
   const [activeUserId, setActiveUserId] = useState('u-owner');
+  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [lockTargetId, setLockTargetId] = useState('');
+  const [lockPin, setLockPin] = useState('');
+  const [lockError, setLockError] = useState<string | null>(null);
+  const [lockSubmitting, setLockSubmitting] = useState(false);
+  const [financeSubTab, setFinanceSubTab] = useState<'pnl' | 'ledger' | 'vat' | 'shifts'>('pnl');
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
   const [toast, setToast] = useState<{ msg: string; tone: 'ok' | 'error' } | null>(null);
@@ -237,6 +245,10 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', darkMode ? '#181818' : '#ffffff');
+    }
     writeStorage('razd.darkMode', darkMode ? '1' : '0');
   }, [darkMode]);
 
@@ -294,7 +306,7 @@ export default function App() {
         });
         if (!mountedRef.current) return;
         if (!res.ok) {
-          setPinError(isAr ? 'رمز PIN غير صحيح' : 'Invalid PIN');
+          setPinError(isAr ? 'رمز PIN غير صحيح. أعد المحاولة.' : 'Invalid PIN. Try again.');
           return;
         }
         const verified = res.user ?? switchTarget;
@@ -317,6 +329,61 @@ export default function App() {
     [closePinModal, isAr, notify, pinSubmitting, switchPin, switchTarget]
   );
 
+  const handleLockLogin = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (!lockTargetId || lockSubmitting) return;
+      const trimmed = lockPin.trim();
+      if (!trimmed) {
+        setLockError(isAr ? 'أدخل رمز PIN للدخول' : 'Enter your PIN to sign in');
+        return;
+      }
+      setLockSubmitting(true);
+      setLockError(null);
+      try {
+        const res = await apiPost<{ ok: boolean; user: StaffUser }>('/api/auth/verify-pin', {
+          userId: lockTargetId,
+          pin: trimmed,
+        });
+        if (!mountedRef.current) return;
+        if (!res.ok || !res.user) {
+          setLockError(isAr ? 'رمز PIN غير صحيح. أعد المحاولة.' : 'Invalid PIN. Try again.');
+          return;
+        }
+        setActiveUserId(res.user.id);
+        setIsAuthenticated(true);
+        setLockPin('');
+        setLockError(null);
+        notify(isAr ? `مرحباً ${res.user.name}` : `Signed in as ${res.user.name}`, 'ok');
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setLockError(
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : isAr
+              ? 'رمز PIN غير صحيح. أعد المحاولة.'
+              : 'Invalid PIN. Try again.'
+        );
+      } finally {
+        if (mountedRef.current) setLockSubmitting(false);
+      }
+    },
+    [isAr, lockPin, lockSubmitting, lockTargetId, notify]
+  );
+
+  const handleLockScreen = useCallback(async () => {
+    closePinModal();
+    try {
+      await apiPost('/api/auth/logout');
+    } catch {
+      // Proceed to local lock screen even if logout request fails
+    }
+    setLockTargetId(activeUserId);
+    setLockPin('');
+    setLockError(null);
+    setIsAuthenticated(false);
+  }, [activeUserId, closePinModal]);
+
   const loadBootstrap = useCallback(async () => {
     bootstrapAbortRef.current?.abort();
     const controller = new AbortController();
@@ -333,6 +400,17 @@ export default function App() {
         return;
       }
       setState(data.state);
+      const reqAuth = Boolean(data.authRequired);
+      if (data.authenticatedUser) {
+        setActiveUserId(data.authenticatedUser.id);
+        setIsAuthenticated(true);
+      } else if (reqAuth) {
+        setIsAuthenticated(false);
+        const firstActive = data.state.users.find((u) => u.active);
+        if (firstActive) setLockTargetId(firstActive.id);
+      } else {
+        setIsAuthenticated(true);
+      }
       setError(null);
     } catch (err) {
       if (!mountedRef.current || controller.signal.aborted || reqId !== bootstrapReqIdRef.current) {
@@ -442,7 +520,7 @@ export default function App() {
           <button
             type="button"
             onClick={loadBootstrap}
-            className="mt-4 rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground hover:bg-[#9ee22d]"
+            className="mt-4 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-[#9ee22d]"
           >
             {isAr ? 'إعادة المحاولة' : 'Retry'}
           </button>
@@ -453,11 +531,105 @@ export default function App() {
 
   const activeUser: StaffUser =
     state.users.find((u) => u.id === activeUserId) ?? state.users[0];
-  const currentNav = ODOO_MODULES.find((n) => n.id === activeTab) ?? ODOO_MODULES[0];
+  const currentNav = RAZD_MODULES.find((n) => n.id === activeTab) ?? RAZD_MODULES[0];
   const activeKdsCount = state.kdsOrders.filter((k) => k.status !== 'SERVED').length;
 
   const activeBranch =
     state.branches.find((b) => b.id === state.config.activeBranchId) ?? state.branches[0];
+
+  if (!standaloneScreen && !isAuthenticated) {
+    const activeUsers = state.users.filter((u) => u.active);
+    const chosenId = lockTargetId || activeUsers[0]?.id || '';
+    return (
+      <div className="flex min-h-dvh w-full items-center justify-center bg-background p-4 text-foreground">
+        <form
+          onSubmit={handleLockLogin}
+          className="shadow-surface w-full max-w-sm rounded-[var(--radius)] border border-border bg-card p-6"
+        >
+          <div className="flex items-center gap-3 border-b border-border pb-4">
+            <RazdLogoMark size="md" />
+            <div>
+              <h1 className="text-base font-bold text-foreground">
+                {isAr ? 'تسجيل دخول الكاشير' : 'Operator Sign In'}
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                {state.config.sellerName} · {state.config.branchName}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+                {isAr ? 'اختر الموظف' : 'Select Operator'}
+              </label>
+              <div className="space-y-1.5">
+                {activeUsers.map((u) => {
+                  const selected = u.id === chosenId;
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => {
+                        setLockTargetId(u.id);
+                        setLockError(null);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-start text-xs transition-colors ${
+                        selected
+                          ? 'border-primary bg-accent font-bold text-accent-foreground'
+                          : 'border-border bg-background text-foreground hover:bg-muted'
+                      }`}
+                    >
+                      <span>{u.name}</span>
+                      <span className="text-[11px] opacity-75">{u.role}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="lock-pin-input" className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+                {isAr ? 'رمز الدخول (PIN)' : 'Operator PIN'}
+              </label>
+              <input
+                id="lock-pin-input"
+                type="password"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                autoFocus
+                disabled={lockSubmitting}
+                value={lockPin}
+                onChange={(e) => {
+                  setLockPin(e.target.value.replace(/\D/g, '').slice(0, 6));
+                  if (lockError) setLockError(null);
+                }}
+                placeholder="••••"
+                className="font-mono-num h-11 w-full rounded-xl border border-input bg-background px-3 text-center text-base tracking-[0.35em] text-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            {lockError && (
+              <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive">
+                {lockError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={lockSubmitting || !lockPin.trim() || !chosenId}
+              className="h-11 w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground transition-colors hover:bg-[#9ee22d] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {lockSubmitting
+                ? isAr ? 'جاري التحقق...' : 'Signing in...'
+                : isAr ? 'دخول للنظام' : 'Unlock Register'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   if (standaloneScreen) {
     return (
@@ -491,14 +663,14 @@ export default function App() {
     <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/65 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/65 lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       <aside
         aria-label={isAr ? 'القائمة الرئيسية' : 'Main Navigation'}
-        className={`fixed inset-y-0 start-0 z-50 flex flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-200 lg:static ${
+        className={`fixed inset-y-0 start-0 z-50 flex flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground transition-colors duration-200 lg:static ${
           sidebarCollapsed ? 'lg:w-[70px]' : 'lg:w-[244px]'
         } w-[264px] ${
           mobileMenuOpen
@@ -525,7 +697,7 @@ export default function App() {
             <RazdLogoMark size="sm" />
             {!sidebarCollapsed && (
               <div className="min-w-0 text-start">
-                <div className="truncate text-[15px] leading-tight font-extrabold tracking-tight text-sidebar-foreground">
+                <div className="truncate text-[15px] leading-tight font-bold tracking-tight text-sidebar-foreground">
                   {isAr ? 'رَزْد' : 'RAZD'}
                 </div>
                 <div className="truncate text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
@@ -561,7 +733,7 @@ export default function App() {
                   }}
                   className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-start text-xs font-semibold transition-colors ${
                     selected
-                      ? 'bg-accent text-accent-foreground ring-1 ring-primary/40'
+                      ? 'bg-accent text-accent-foreground ring-1 ring-primary/40 dark:bg-sidebar-accent dark:text-primary dark:ring-primary/35'
                       : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground'
                   }`}
                 >
@@ -576,7 +748,7 @@ export default function App() {
         </div>
 
         <nav className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
-          {ODOO_MODULES.map((item) => {
+          {RAZD_MODULES.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
@@ -585,10 +757,11 @@ export default function App() {
                 aria-current={active ? 'page' : undefined}
                 title={isAr ? item.labelAr : item.labelEn}
                 onClick={() => {
+                  if (item.id === 'finance') setFinanceSubTab('pnl');
                   setActiveTab(item.id);
                   setMobileMenuOpen(false);
                 }}
-                className={`group relative flex w-full items-center gap-2.5 rounded-xl text-[13.5px] font-semibold transition-all duration-150 active:scale-[0.985] ${
+                className={`group relative flex w-full items-center gap-2.5 rounded-xl text-[13.5px] font-semibold transition-colors duration-150 active:scale-[0.985] ${
                   sidebarCollapsed
                     ? 'px-2.5 py-2 lg:mx-auto lg:h-11 lg:w-11 lg:justify-center lg:px-0 lg:py-0'
                     : 'px-2.5 py-2'
@@ -606,7 +779,7 @@ export default function App() {
                     }`}
                   />
                 )}
-                <OdooModuleGlyph id={item.id} size="sm" active={active} />
+                <RazdModuleGlyph id={item.id} size="sm" active={active} />
                 {sidebarCollapsed && item.id === 'live' && activeKdsCount > 0 && (
                   <span className="font-mono-num hidden lg:flex absolute -top-0.5 -end-0.5 h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground shadow-xs">
                     {activeKdsCount}
@@ -644,7 +817,7 @@ export default function App() {
               sidebarCollapsed ? 'flex-1 lg:flex-none lg:justify-center' : 'flex-1'
             }`}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary text-xs font-extrabold text-secondary-foreground dark:bg-primary dark:text-primary-foreground">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary text-xs font-bold text-secondary-foreground dark:bg-primary dark:text-primary-foreground">
               {activeUser.name.slice(0, 1)}
             </span>
             <div className={`min-w-0 flex-1 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
@@ -697,7 +870,7 @@ export default function App() {
               onClick={() => setAppLauncherOpen(true)}
               aria-label={isAr ? 'تطبيقات النظام' : 'App Switcher'}
               title={isAr ? 'تبديل التطبيقات (⌘J)' : 'App Launcher (⌘J)'}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-muted text-foreground transition-all hover:border-primary/60 hover:bg-accent hover:text-accent-foreground active:scale-95"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-muted text-foreground transition-colors hover:border-primary/60 hover:bg-accent hover:text-accent-foreground active:scale-95"
             >
               <AppGridGlyph className="h-4 w-4" />
             </button>
@@ -832,7 +1005,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('pos')}
-                className="inline-flex h-9.5 items-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-4 text-xs font-extrabold text-primary-foreground shadow-[0_2px_10px_rgba(175,243,62,0.3)] transition-all hover:bg-[#9ee22d] active:scale-[0.98]"
+                className="inline-flex h-9.5 items-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground shadow-[0_2px_10px_rgba(175,243,62,0.3)] transition-colors hover:bg-[#9ee22d] active:scale-[0.98]"
               >
                 <ShoppingCart className="h-3.5 w-3.5 shrink-0 stroke-[2.3]" aria-hidden="true" />
                 <span>{isAr ? 'نقطة البيع' : 'Open POS'}</span>
@@ -840,7 +1013,10 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                onClick={() => setActiveTab('finance')}
+                onClick={() => {
+                  setFinanceSubTab('shifts');
+                  setActiveTab('finance');
+                }}
                 className="inline-flex h-9.5 items-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-card px-3.5 text-xs font-bold text-foreground transition-colors hover:border-primary/60 hover:bg-accent hover:text-accent-foreground"
               >
                 {isAr ? 'الوردية وتقرير Z' : 'Shift & Z-Report'}
@@ -918,6 +1094,7 @@ export default function App() {
                     summary={summary}
                     trialBalance={trialBalance}
                     lang={lang}
+                    initialSubTab={financeSubTab}
                     onStateRefresh={handleStateRefresh}
                     onNotify={notify}
                   />
@@ -943,6 +1120,7 @@ export default function App() {
                 {activeTab === 'settings' && (
                   <lazyViews.SettingsView
                     state={state}
+                    activeUser={activeUser}
                     lang={lang}
                     darkMode={darkMode}
                     onToggleLang={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
@@ -959,7 +1137,7 @@ export default function App() {
         </main>
       </div>
 
-      <OdooAppLauncher
+      <RazdAppLauncher
         open={appLauncherOpen}
         activeTab={activeTab}
         lang={lang}
@@ -1026,7 +1204,7 @@ export default function App() {
 
       {pinModalOpen && (
         <div
-          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={closePinModal}
           role="dialog"
           aria-modal="true"
@@ -1052,7 +1230,7 @@ export default function App() {
 
             {!switchTarget ? (
               <div className="mt-4 space-y-2">
-                {state.users.map((u) => {
+                {state.users.filter((u) => u.active).map((u) => {
                   const selected = u.id === activeUser.id;
                   return (
                     <button
@@ -1083,6 +1261,15 @@ export default function App() {
                     </button>
                   );
                 })}
+                <div className="border-t border-border pt-2.5">
+                  <button
+                    type="button"
+                    onClick={handleLockScreen}
+                    className="w-full rounded-xl border border-border bg-muted/60 px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                  >
+                    {isAr ? 'قفل الشاشة (تسجيل الخروج)' : 'Lock Register Screen'}
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleVerifyPin} className="mt-4 space-y-3.5">
@@ -1142,7 +1329,7 @@ export default function App() {
                   <button
                     type="submit"
                     disabled={pinSubmitting || !switchPin.trim()}
-                    className="rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground transition-colors hover:bg-[#9ee22d] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-[#9ee22d] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {pinSubmitting
                       ? isAr

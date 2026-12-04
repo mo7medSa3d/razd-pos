@@ -2,28 +2,34 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { createApp, loadServerConfig, parsePort } from './server';
 import { apiGet, apiPost, apiRequest } from './src/lib/api';
 
-const STORE_FILE = path.resolve(process.cwd(), 'data', 'razd-store.json');
-
 describe('RAZD POS & ERP Backend Server & API Layer', () => {
   let server: http.Server;
   let port: number;
   let baseUrl: string;
-  let originalStoreRaw: string | null = null;
+  let tmpDataDir: string;
+  let tmpBackupDir: string;
+  let originalDataDir: string | undefined;
+  let originalBackupDir: string | undefined;
   let originalLogLevel: string | undefined;
 
   before(async () => {
     originalLogLevel = process.env.LOG_LEVEL;
+    originalDataDir = process.env.DATA_DIR;
+    originalBackupDir = process.env.BACKUP_DIR;
+    tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'razd-test-data-'));
+    tmpBackupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'razd-test-backups-'));
     process.env.LOG_LEVEL = 'silent';
-    if (fs.existsSync(STORE_FILE)) {
-      originalStoreRaw = fs.readFileSync(STORE_FILE, 'utf8');
-    }
+    process.env.DATA_DIR = tmpDataDir;
+    process.env.BACKUP_DIR = tmpBackupDir;
     const app = await createApp({
       isProd: true,
       enableVite: false,
@@ -42,11 +48,14 @@ describe('RAZD POS & ERP Backend Server & API Layer', () => {
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
-    if (originalStoreRaw !== null) {
-      fs.writeFileSync(STORE_FILE, originalStoreRaw, 'utf8');
-    }
+    if (originalDataDir === undefined) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = originalDataDir;
+    if (originalBackupDir === undefined) delete process.env.BACKUP_DIR;
+    else process.env.BACKUP_DIR = originalBackupDir;
     if (originalLogLevel === undefined) delete process.env.LOG_LEVEL;
     else process.env.LOG_LEVEL = originalLogLevel;
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
+    fs.rmSync(tmpBackupDir, { recursive: true, force: true });
   });
 
   it('GET /api/health returns 200 JSON with hardened security headers and no X-Powered-By', async () => {
@@ -60,7 +69,7 @@ describe('RAZD POS & ERP Backend Server & API Layer', () => {
 
     const body = (await res.json()) as { status: string; version: string; timestamp: string };
     assert.equal(body.status, 'ok');
-    assert.equal(body.version, '8.0.0');
+    assert.equal(body.version, '8.1.0');
     assert.ok(Date.parse(body.timestamp) > 0);
   });
 
@@ -538,7 +547,7 @@ describe('RAZD POS & ERP Backend Server & API Layer', () => {
       const okRes = await fetch(`http://127.0.0.1:${readyPort}/api/ready`);
       assert.equal(okRes.status, 200);
       const okBody = (await okRes.json()) as { ready: boolean; version: string };
-      assert.deepEqual(okBody, { ready: true, version: '8.0.0' });
+      assert.deepEqual(okBody, { ready: true, version: '8.1.0' });
     } finally {
       readyServer.closeAllConnections();
       await new Promise<void>((resolve) => readyServer.close(() => resolve()));
@@ -574,7 +583,11 @@ describe('RAZD POS & ERP Backend Server & API Layer', () => {
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     });
-    assert.ok(backupRes.status === 200 || backupRes.status === 501);
+    assert.equal(backupRes.status, 200);
+    const backupBody = (await backupRes.json()) as { ok: boolean; backup: { filePath: string; bytes: number } };
+    assert.equal(backupBody.ok, true);
+    assert.ok(backupBody.backup.filePath.startsWith(tmpBackupDir));
+    assert.ok(fs.existsSync(backupBody.backup.filePath));
   });
 
   it('CSRF guard rejects cross-origin mutating requests with 403 and allows same-host or configured CORS Origin', async () => {
@@ -746,5 +759,62 @@ describe('RAZD POS & ERP Backend Server & API Layer', () => {
     assert.equal(cleanData.state.config.sellerName, 'متجر نظيف');
     assert.equal(cleanData.state.products.length, 0);
     assert.equal(cleanData.state.invoices.length, 0);
+
+    // SQLite DB should exist in DATA_DIR and reflect clean state
+    const dbPath = path.join(tmpDataDir, 'razd.db');
+    assert.ok(fs.existsSync(dbPath), 'razd.db should be created on persistence');
+    const db = new DatabaseSync(dbPath);
+    try {
+      const row = db.prepare('SELECT state_json FROM erp_store WHERE id = ?').get('main') as { state_json: string };
+      assert.ok(row.state_json.includes('متجر نظيف'));
+    } finally {
+      db.close();
+    }
+  });
+
+  it('persists thermal printer config and sends ESC/POS receipt/test payloads over TCP', async () => {
+    const receivedChunks: Buffer[] = [];
+    let resolveSocketEnd!: () => void;
+    const socketEnded = new Promise<void>((resolve) => {
+      resolveSocketEnd = resolve;
+    });
+    const mockPrinter = net.createServer((socket) => {
+      socket.on('data', (chunk) => receivedChunks.push(chunk));
+      socket.on('end', () => resolveSocketEnd());
+    });
+    await new Promise<void>((resolve) => mockPrinter.listen(0, '127.0.0.1', () => resolve()));
+    const printerPort = (mockPrinter.address() as AddressInfo).port;
+
+    try {
+      const cfgRes = await fetch(`${baseUrl}/api/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          printerIp: '127.0.0.1',
+          printerPort,
+          openDrawerOnCash: true,
+        }),
+      });
+      assert.equal(cfgRes.status, 200);
+
+      const testRes = await fetch(`${baseUrl}/api/print/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      assert.equal(testRes.status, 200);
+      const testJson = (await testRes.json()) as { ok: boolean; host: string; port: number; bytes: number };
+      assert.equal(testJson.ok, true);
+      assert.equal(testJson.port, printerPort);
+      assert.ok(testJson.bytes > 20);
+
+      await socketEnded;
+      const testPayload = Buffer.concat(receivedChunks);
+      assert.equal(testPayload[0], 0x1b); // ESC
+      assert.equal(testPayload[1], 0x40); // @ init
+      assert.ok(testPayload.toString('ascii').includes('RAZD POS'));
+    } finally {
+      await new Promise<void>((resolve) => mockPrinter.close(() => resolve()));
+    }
   });
 });

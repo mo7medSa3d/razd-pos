@@ -154,7 +154,7 @@ export const TransactionSuccessOverlay: React.FC<TransactionSuccessOverlayProps>
 
   return (
     <div
-      className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+      className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isAr ? 'تمت المعاملة بنجاح' : 'Transaction Completed'}
@@ -169,7 +169,7 @@ export const TransactionSuccessOverlay: React.FC<TransactionSuccessOverlayProps>
           <X className="h-4 w-4" />
         </button>
 
-        <div className="flex flex-col items-center border-b border-border bg-gradient-to-b from-accent to-card px-6 pt-7 pb-5 text-center">
+        <div className="flex flex-col items-center border-b border-border bg-accent/55 px-6 pt-7 pb-5 text-center">
           <div className="relative flex h-16 w-16 items-center justify-center">
             <span
               aria-hidden="true"
@@ -201,7 +201,7 @@ export const TransactionSuccessOverlay: React.FC<TransactionSuccessOverlayProps>
             </span>
           </div>
 
-          <h2 className="mt-3.5 text-lg font-extrabold text-foreground">
+          <h2 className="mt-3.5 text-lg font-bold text-foreground">
             {isAr ? 'تم إتمام البيع بنجاح' : 'Payment Confirmed'}
           </h2>
           <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
@@ -213,7 +213,7 @@ export const TransactionSuccessOverlay: React.FC<TransactionSuccessOverlayProps>
             </span>
           </div>
 
-          <div className="font-mono-num mt-3 text-3xl font-extrabold tracking-tight text-foreground">
+          <div className="font-mono-num mt-3 text-3xl font-bold tracking-tight text-foreground">
             {formatMoney(invoice.totalMinor, config.currency, lang)}
           </div>
 
@@ -258,7 +258,7 @@ export const TransactionSuccessOverlay: React.FC<TransactionSuccessOverlayProps>
           <button
             type="button"
             onClick={() => onViewReceipt(invoice)}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-xs font-bold text-foreground transition-all hover:border-primary/60 hover:bg-accent hover:text-accent-foreground active:scale-[0.98]"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-xs font-bold text-foreground transition-colors hover:border-primary/60 hover:bg-accent hover:text-accent-foreground active:scale-[0.98]"
           >
             <Printer className="h-4 w-4 stroke-[2.2]" />
             {isAr ? 'طباعة الفاتورة' : 'Print Receipt'}
@@ -266,7 +266,7 @@ export const TransactionSuccessOverlay: React.FC<TransactionSuccessOverlayProps>
           <button
             type="button"
             onClick={onNewSale}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-extrabold text-primary-foreground shadow-[0_3px_12px_rgba(175,243,62,0.35)] transition-all hover:bg-[#9ee22d] active:scale-[0.98]"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground shadow-[0_3px_12px_rgba(175,243,62,0.35)] transition-colors hover:bg-[#9ee22d] active:scale-[0.98]"
           >
             <PlusCircle className="h-4 w-4 stroke-[2.3]" />
             {isAr ? 'عملية بيع جديدة' : 'New Sale'}

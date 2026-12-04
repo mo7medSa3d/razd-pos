@@ -1,3 +1,4 @@
+import { computeCartTotals } from './erpEngine';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -617,4 +618,88 @@ test('issueCreditNote releases dine-in table and closes active KDS ticket', () =
   assert.equal(tableAfter?.activeOrderLabel, undefined);
   const kdsAfter = store.getState().kdsOrders.find((k) => k.invoiceId === inv.id);
   assert.equal(kdsAfter?.status, 'SERVED');
+});
+
+test('issueCreditNote reverses customer loyalty points, lifetime spend, visits, and BOM raw materials', () => {
+  const store = new ErpStore({ persist: false });
+  const before = store.getState();
+  const prodWithRecipe = before.products.find((p) => p.recipe && p.recipe.length > 0 && p.stockQty >= 2);
+  assert.ok(prodWithRecipe);
+  const ing = prodWithRecipe.recipe![0];
+  const rawBefore = before.rawMaterials.find((r) => r.id === ing.rawMaterialId)!.stockQty;
+  const cust = before.customers[0];
+  const pointsBefore = cust.loyaltyPoints;
+  const spentBefore = cust.totalSpentMinor;
+  const visitsBefore = cust.visitsCount;
+
+  const totals = computeCartTotals({
+    items: [{ qty: 2, unitPriceMinor: prodWithRecipe.priceMinor }],
+    vatBps: before.config.vatBps,
+  });
+  const sale = store.finalizeSale({
+    userId: 'u-owner',
+    customerId: cust.id,
+    items: [{ productId: prodWithRecipe.id, qty: 2 }],
+    payments: [{ method: 'CASH', amountMinor: totals.grandTotalMinor }],
+  });
+
+  const afterSale = store.getState();
+  const rawAfterSale = afterSale.rawMaterials.find((r) => r.id === ing.rawMaterialId)!.stockQty;
+  assert.ok(rawAfterSale < rawBefore);
+
+  store.issueCreditNote({
+    origInvoiceId: sale.id,
+    reason: 'عميل غيّر رأيه',
+    refundMethod: 'CASH',
+    userId: 'u-owner',
+  });
+
+  const afterReturn = store.getState();
+  const rawAfterReturn = afterReturn.rawMaterials.find((r) => r.id === ing.rawMaterialId)!.stockQty;
+  const custAfterReturn = afterReturn.customers.find((c) => c.id === cust.id)!;
+  assert.equal(rawAfterReturn, rawBefore);
+  assert.equal(custAfterReturn.loyaltyPoints, pointsBefore);
+  assert.equal(custAfterReturn.totalSpentMinor, spentBefore);
+  assert.equal(custAfterReturn.visitsCount, visitsBefore);
+});
+
+test('switchBranch sets uninitialized branch stock to 0 instead of duplicating previous branch stock', () => {
+  const store = new ErpStore({ persist: false });
+  const newBr = store.addBranch({
+    code: 'DMM-01',
+    nameAr: 'فرع الدمام',
+    city: 'الدمام',
+    type: 'STORE',
+    userId: 'u-owner',
+  });
+  const prod = store.upsertProduct({
+    sku: 'TEST-BR-01',
+    nameAr: 'منتج اختبار فروع',
+    priceMinor: 2500,
+    stockQty: 15,
+  });
+  store.switchBranch(newBr.id, 'u-owner');
+  const switchedProd = store.getState().products.find((p) => p.id === prod.id)!;
+  assert.equal(switchedProd.stockQty, 0);
+});
+
+test('toggleProductActive, toggleStaffActive, and cleanStartStore attendance reset work safely', () => {
+  const store = new ErpStore({ persist: false });
+  const prod = store.getState().products[0];
+  const archived = store.toggleProductActive(prod.id, 'u-owner');
+  assert.equal(archived.active, false);
+  const restored = store.toggleProductActive(prod.id, 'u-owner');
+  assert.equal(restored.active, true);
+
+  // Cannot deactivate the only active OWNER
+  assert.throws(() => store.toggleStaffActive('u-owner', 'u-owner'), /المالك الوحيد/);
+  const cashier = store.getState().users.find((u) => u.role === 'CASHIER')!;
+  const disabled = store.toggleStaffActive(cashier.id, 'u-owner');
+  assert.equal(disabled.active, false);
+  assert.equal(store.verifyStaffPin(cashier.id, '3333'), null);
+
+  // Clock in owner then cleanStartStore should clear clockedInAt
+  store.toggleClockInOut('u-owner');
+  const cleaned = store.cleanStartStore();
+  assert.equal(cleaned.users.every((u) => u.clockedInAt === undefined), true);
 });

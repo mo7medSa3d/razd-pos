@@ -1,14 +1,17 @@
-import type { ErpState } from '../types/erp';
+import type { ErpState, StaffUser } from '../types/erp';
 import type { ProfitAndLossSummary, TrialBalanceReport } from './erpEngine';
 
 export interface BootstrapResponse {
   state: ErpState;
   trialBalance: TrialBalanceReport;
   summary: ProfitAndLossSummary;
+  authRequired?: boolean;
+  authenticatedUser?: StaffUser | null;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const GET_RETRY_BACKOFF_MS = 200;
+const TIMEOUT_ERROR_MSG = 'انتهت مهلة الاتصال بالخادم. أعد المحاولة.';
 
 function isAbortError(err: unknown): boolean {
   return err instanceof Error && err.name === 'AbortError';
@@ -60,7 +63,7 @@ async function fetchOnce(url: string, options?: RequestInit): Promise<Response> 
     });
   } catch (err) {
     if (timedOut) {
-      throw new Error('انتهت مهلة الاتصال بالخادم');
+      throw new Error(TIMEOUT_ERROR_MSG);
     }
     throw err;
   } finally {
@@ -80,7 +83,7 @@ export async function apiRequest<T>(url: string, options?: RequestInit): Promise
     try {
       res = await fetchOnce(url, options);
     } catch (err) {
-      const isTimeoutMsg = err instanceof Error && err.message === 'انتهت مهلة الاتصال بالخادم';
+      const isTimeoutMsg = err instanceof Error && err.message === TIMEOUT_ERROR_MSG;
       if (hasRetryLeft && !isAbortError(err) && !isTimeoutMsg) {
         await waitWithAbort(GET_RETRY_BACKOFF_MS, callerSignal);
         continue;
@@ -117,11 +120,11 @@ export async function apiRequest<T>(url: string, options?: RequestInit): Promise
       throw new Error(serverError);
     }
     const statusDetail = res.statusText ? `${res.status} ${res.statusText}` : `${res.status}`;
-    throw new Error(`خطأ في الاتصال (${statusDetail})`);
+    throw new Error(`تعذر الاتصال بالخادم (${statusDetail}). أعد المحاولة.`);
   }
 
   if (rawText.trim().length > 0 && !parsedJson) {
-    throw new Error('استجابة غير صالحة من الخادم');
+    throw new Error('استجابة غير صالحة من الخادم. أعد المحاولة.');
   }
 
   return (data ?? {}) as T;

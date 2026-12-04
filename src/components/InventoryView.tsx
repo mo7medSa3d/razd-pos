@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Plus,
@@ -60,6 +60,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [barcodeProduct, setBarcodeProduct] = useState<Product | null>(null);
 
   const [poSupplierId, setPoSupplierId] = useState(state.suppliers[0]?.id ?? '');
+  const [showAddSupplier, setShowAddSupplier] = useState(false);
+  const [supName, setSupName] = useState('');
+  const [supPhone, setSupPhone] = useState('');
+  const [supVat, setSupVat] = useState('');
+
+  useEffect(() => {
+    if (!poSupplierId && state.suppliers.length > 0) {
+      setPoSupplierId(state.suppliers[0].id);
+    }
+  }, [poSupplierId, state.suppliers]);
   const [poProductId, setPoProductId] = useState(state.products[0]?.id ?? '');
   const [poQty, setPoQty] = useState('20');
   const [poUnitCost, setPoUnitCost] = useState('10.00');
@@ -190,7 +200,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم حفظ المنتج وتحديث الكتالوج فوراً' : 'Product saved to catalog', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر حفظ المنتج' : 'Failed to save product', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر حفظ المنتج. حاول مرة أخرى.' : 'Could not save product. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -235,7 +245,52 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر استلام أمر الشراء' : 'Failed to receive PO', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر استلام أمر الشراء. حاول مرة أخرى.' : 'Could not receive purchase order. Try again.', 'error');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleAddSupplier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busyKey || !supName.trim()) return;
+    setBusyKey('add-supplier');
+    try {
+      const res = await apiPost<{ supplier: { id: string }; state: ErpState }>('/api/suppliers', {
+        name: supName.trim(),
+        phone: supPhone.trim(),
+        vatNumber: supVat.trim(),
+      });
+      setSupName('');
+      setSupPhone('');
+      setSupVat('');
+      setShowAddSupplier(false);
+      setPoSupplierId(res.supplier.id);
+      onStateRefresh(res.state);
+      onNotify(isAr ? 'تمت إضافة المورد بنجاح' : 'Supplier added successfully', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إضافة المورد. حاول مرة أخرى.' : 'Could not add supplier. Try again.', 'error');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleToggleProductActive = async (productId: string) => {
+    if (busyKey) return;
+    setBusyKey(`toggle-${productId}`);
+    try {
+      const res = await apiPost<{ product: Product; state: ErpState }>(`/api/products/${productId}/toggle`, {
+        userId: activeUserId,
+      });
+      onStateRefresh(res.state);
+      onNotify(
+        res.product.active
+          ? (isAr ? `تم تفعيل المنتج "${res.product.nameAr}"` : `Reactivated "${res.product.nameEn}"`)
+          : (isAr ? `تمت أرشفة المنتج "${res.product.nameAr}"` : `Archived "${res.product.nameEn}"`),
+        'ok'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحديث حالة المنتج. حاول مرة أخرى.' : 'Could not update product status. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -254,7 +309,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر سداد المورد' : 'Failed to pay supplier', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر سداد مستحقات المورد. حاول مرة أخرى.' : 'Could not settle supplier balance. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -284,7 +339,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تمت تسوية المخزون وتوثيقها في سجل الحركة' : 'Stock adjusted & logged', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تسوية المخزون' : 'Failed to adjust stock', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تسوية المخزون. حاول مرة أخرى.' : 'Could not adjust stock. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -294,7 +349,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     if (busyKey || lowStockProducts.length === 0) return;
     const supplierId = state.suppliers[0]?.id ?? poSupplierId;
     if (!supplierId) {
-      onNotify(isAr ? 'لا يوجد مورد متاح لإصدار أمر الشراء' : 'No supplier available for auto-reorder', 'error');
+      onNotify(isAr ? 'لا يوجد مورد متاح. أضف مورداً أولاً لإصدار أمر الشراء.' : 'No supplier available. Add a supplier first to create a purchase order.', 'error');
       return;
     }
 
@@ -321,7 +376,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إنشاء أمر التوريد الآلي' : 'Failed to create auto-reorder PO', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إنشاء أمر التوريد الآلي. حاول مرة أخرى.' : 'Could not create reorder purchase order. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -352,7 +407,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم تسجيل الهالك وترحيل قيد التكلفة تلقائياً' : 'Waste logged & GL posted', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تسجيل الهالك' : 'Failed to record waste', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تسجيل الهالك. حاول مرة أخرى.' : 'Could not record waste. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -370,7 +425,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم توريد +10 وحدات للمادة الخام بنجاح' : 'Restocked +10 raw material units', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر التوريد' : 'Failed to restock raw material', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر توريد المادة الخام. حاول مرة أخرى.' : 'Could not restock raw material. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -385,7 +440,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       return;
     }
     if (trFrom === trTo) {
-      onNotify(isAr ? 'لا يمكن التحويل إلى نفس الفرع' : 'Source and destination branches must differ', 'error');
+      onNotify(isAr ? 'لا يمكن التحويل إلى نفس الفرع. اختر فرعاً مستقبلاً مختلفاً.' : 'Source and destination branches must differ. Select a different destination branch.', 'error');
       return;
     }
     if (!Number.isInteger(qty) || qty < 1) {
@@ -415,7 +470,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إنشاء التحويل' : 'Failed to create transfer', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إنشاء التحويل. حاول مرة أخرى.' : 'Could not create transfer. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -437,7 +492,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر استلام التحويل' : 'Failed to receive transfer', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر استلام التحويل. حاول مرة أخرى.' : 'Could not receive transfer. Try again.', 'error');
     } finally {
       setBusyKey(null);
     }
@@ -445,7 +500,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   const handleExportInventoryCsv = () => {
     if (state.products.length === 0) {
-      onNotify(isAr ? 'لا توجد منتجات لتصديرها' : 'No products to export', 'error');
+      onNotify(isAr ? 'لا توجد منتجات لتصديرها. أضف منتجاً أولاً.' : 'No products to export. Add a product first.', 'error');
       return;
     }
     downloadCsv(
@@ -486,7 +541,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                   subTab === t.id
                     ? 'bg-primary text-primary-foreground shadow-2xs'
                     : 'text-muted-foreground hover:text-foreground'
@@ -512,7 +567,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 const text = await file.text();
                 const grid = parseCsv(text);
                 if (grid.length === 0) {
-                  onNotify(isAr ? 'الملف فارغ' : 'CSV file is empty', 'error');
+                  onNotify(isAr ? 'ملف CSV فارغ. اختر ملفاً يحتوي على صف واحد على الأقل.' : 'CSV file is empty. Upload a file with at least one row.', 'error');
                   return;
                 }
                 const first = grid[0].map((c) => c.toLowerCase());
@@ -543,7 +598,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 );
               } catch (err) {
                 onNotify(
-                  err instanceof Error ? err.message : isAr ? 'فشل استيراد CSV' : 'CSV import failed',
+                  err instanceof Error ? err.message : isAr ? 'تعذر استيراد ملف CSV. تحقق من التنسيق وحاول مرة أخرى.' : 'Could not import CSV. Check the file format and try again.',
                   'error'
                 );
               }
@@ -569,7 +624,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <button
             type="button"
             onClick={openNewProduct}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-2xs transition-all hover:bg-[#9ee22d] active:scale-[0.98]"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-[#9ee22d] active:scale-[0.98]"
           >
             <Plus strokeWidth={2.4} className="h-3.5 w-3.5" />
             {isAr ? 'إضافة منتج جديد' : 'New Product'}
@@ -705,6 +760,18 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                                   <Edit3 strokeWidth={2.1} className="h-3.5 w-3.5" />
                                   {isAr ? 'تعديل' : 'Edit'}
                                 </button>
+                                  <button
+                                    type="button"
+                                    disabled={busyKey !== null}
+                                    onClick={() => handleToggleProductActive(p.id)}
+                                    className={`rounded-lg border px-2 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                                      p.active
+                                        ? 'border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive'
+                                        : 'border-primary/50 bg-accent text-accent-foreground hover:bg-accent/80'
+                                    }`}
+                                  >
+                                    {p.active ? (isAr ? 'أرشفة' : 'Archive') : (isAr ? 'تفعيل' : 'Restore')}
+                                  </button>
                                 <button
                                   type="button"
                                   onClick={() => setBarcodeProduct(p)}
@@ -850,11 +917,51 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
                 <div className="space-y-4">
                   <div className="overflow-hidden rounded-[var(--radius)] border border-border bg-card shadow-surface">
-                    <div className="border-b border-border px-5 py-3.5">
+                    <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-3.5">
                       <h2 className="text-sm font-bold text-foreground">
                         {isAr ? 'الموردون والذمم الدائنة (AP)' : 'Suppliers & Accounts Payable'}
                       </h2>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddSupplier((v) => !v)}
+                        className="inline-flex h-8 items-center gap-1 rounded-xl border border-border bg-card px-2.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+                      >
+                        <Plus strokeWidth={2.2} className="h-3.5 w-3.5" />
+                        {isAr ? 'إضافة مورد' : 'Add Supplier'}
+                      </button>
                     </div>
+                    {showAddSupplier && (
+                      <form onSubmit={handleAddSupplier} className="grid grid-cols-1 gap-2 border-b border-border bg-muted/35 p-4 sm:grid-cols-3">
+                        <input
+                          required
+                          value={supName}
+                          onChange={(e) => setSupName(e.target.value)}
+                          placeholder={isAr ? 'اسم المورد *' : 'Supplier name *'}
+                          className="h-9 rounded-xl border border-input bg-card px-3 text-xs text-foreground"
+                        />
+                        <input
+                          value={supPhone}
+                          onChange={(e) => setSupPhone(e.target.value)}
+                          placeholder={isAr ? 'رقم الجوال' : 'Phone'}
+                          className="h-9 rounded-xl border border-input bg-card px-3 font-mono-num text-xs text-foreground"
+                        />
+                        <div className="flex gap-1.5">
+                          <input
+                            value={supVat}
+                            onChange={(e) => setSupVat(e.target.value)}
+                            placeholder={isAr ? 'الرقم الضريبي' : 'VAT No.'}
+                            className="h-9 min-w-0 flex-1 rounded-xl border border-input bg-card px-2.5 font-mono-num text-xs text-foreground"
+                          />
+                          <button
+                            type="submit"
+                            disabled={busyKey !== null}
+                            className="h-9 shrink-0 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-[#9ee22d] disabled:opacity-50"
+                          >
+                            {isAr ? 'حفظ' : 'Save'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
                     <div className="divide-y divide-border">
                       {state.suppliers.length === 0 && (
                         <div className="px-5 py-8 text-center text-xs text-muted-foreground">
@@ -1230,7 +1337,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             type="button"
                             disabled={busyKey !== null}
                             onClick={() => handleReceiveTransfer(tr.id)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground shadow-2xs transition-all hover:bg-[#9ee22d] active:scale-95 disabled:opacity-50"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-[#9ee22d] active:scale-95 disabled:opacity-50"
                           >
                             <CheckCircle2 strokeWidth={2.2} className="h-3.5 w-3.5" />
                             {isAr ? 'تأكيد الاستلام' : 'Receive Stock'}
@@ -1381,7 +1488,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       {showProdModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setShowProdModal(false)}
           role="dialog"
           aria-modal="true"
@@ -1540,7 +1647,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       {barcodeProduct && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setBarcodeProduct(null)}
           role="dialog"
           aria-modal="true"
@@ -1563,7 +1670,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             </div>
             <div
               id="printable-document"
-              className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center text-slate-900"
+              className="mx-auto mt-4 max-w-[280px] rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center text-slate-900"
             >
               <div className="text-xs font-semibold text-slate-500">{state.config.sellerName}</div>
               <div className="mt-0.5 text-sm font-bold">{barcodeProduct.nameAr}</div>
@@ -1571,7 +1678,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 <BarcodeSvg code={barcodeProduct.barcode} height={48} />
               </div>
               <div className="font-mono-num text-xs text-slate-600">{barcodeProduct.barcode}</div>
-              <div className="mt-1 font-mono-num text-base font-extrabold">
+              <div className="mt-1 font-mono-num text-base font-bold">
                 {formatMoney(barcodeProduct.priceMinor, state.config.currency, lang)}
               </div>
             </div>

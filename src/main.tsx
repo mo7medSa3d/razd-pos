@@ -19,7 +19,9 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('[RAZD] Uncaught render error:', error, info.componentStack);
+    if (import.meta.env.DEV) {
+      console.error('[RAZD] Uncaught render error:', error, info.componentStack);
+    }
   }
 
   handleReset = () => {
@@ -81,8 +83,6 @@ ReactDOM.createRoot(rootEl).render(
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((err) => {
-      console.warn('[RAZD] ServiceWorker registration skipped:', err);
-    });
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
 }

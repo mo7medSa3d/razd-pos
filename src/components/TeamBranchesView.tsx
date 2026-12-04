@@ -101,7 +101,7 @@ export const TeamBranchesView: React.FC<TeamBranchesViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحديث الحضور' : 'Failed to update attendance', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحديث الحضور. حاول مرة أخرى.' : 'Could not update attendance. Try again.', 'error');
     } finally {
       setBusyUserId(null);
     }
@@ -127,7 +127,7 @@ export const TeamBranchesView: React.FC<TeamBranchesViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر اعتماد الرواتب' : 'Failed to disburse payroll', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر اعتماد الرواتب. حاول مرة أخرى.' : 'Could not disburse payroll. Try again.', 'error');
     } finally {
       setRunningPayroll(false);
     }
@@ -148,7 +148,7 @@ export const TeamBranchesView: React.FC<TeamBranchesViewProps> = ({
         'ok'
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تبديل الفرع' : 'Failed to switch branch', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تبديل الفرع. حاول مرة أخرى.' : 'Could not switch branch. Try again.', 'error');
     } finally {
       setSwitchingBranchId(null);
     }
@@ -164,7 +164,7 @@ export const TeamBranchesView: React.FC<TeamBranchesViewProps> = ({
       return;
     }
     if (state.branches.some((b) => b.code.toUpperCase() === code)) {
-      onNotify(isAr ? 'رمز الفرع مستخدم مسبقاً' : 'Branch code already exists', 'error');
+      onNotify(isAr ? 'رمز الفرع مستخدم مسبقاً. أدخل رمزاً مختلفاً.' : 'Branch code already exists. Enter a unique code.', 'error');
       return;
     }
     setAddingBranch(true);
@@ -183,7 +183,7 @@ export const TeamBranchesView: React.FC<TeamBranchesViewProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تمت إضافة الفرع الجديد وتفعيل أرصدته' : 'New branch created', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إضافة الفرع' : 'Failed to create branch', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إضافة الفرع. حاول مرة أخرى.' : 'Could not create branch. Try again.', 'error');
     } finally {
       setAddingBranch(false);
     }
@@ -215,7 +215,7 @@ export const TeamBranchesView: React.FC<TeamBranchesViewProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                   subTab === t.id
                     ? 'bg-primary text-primary-foreground shadow-2xs'
                     : 'text-muted-foreground hover:text-foreground'
@@ -406,8 +406,8 @@ export const TeamBranchesView: React.FC<TeamBranchesViewProps> = ({
                   {state.payrollRuns.length === 0 ? (
                     <p className="py-8 text-center text-xs text-muted-foreground">
                       {isAr
-                        ? 'لم يتم صرف مسير رواتب بعد — اضغط "اعتماد وصرف الرواتب" للترحيل المباشر لدفتر الأستاذ.'
-                        : 'No payroll runs yet — click Disburse Payroll to post to the General Ledger.'}
+                        ? 'لم يتم صرف مسير رواتب بعد · اضغط "اعتماد وصرف الرواتب" للترحيل المباشر لدفتر الأستاذ.'
+                        : 'No payroll runs yet · click Disburse Payroll to post to the General Ledger.'}
                     </p>
                   ) : (
                     <div className="mt-3 divide-y divide-border text-xs">

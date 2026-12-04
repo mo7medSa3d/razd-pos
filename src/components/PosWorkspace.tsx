@@ -45,7 +45,7 @@ import {
 import { PRODUCT_IMAGES } from '../lib/productImages';
 import { apiPost } from '../lib/api';
 import { TransactionSuccessOverlay } from './TransactionSuccessOverlay';
-import { CategoryGlyph2027 } from './OdooIcons';
+import { CategoryGlyph } from './RazdIcons';
 import { isSoundMuted, playCheckoutChime, playScanBeep, setSoundMuted } from '../lib/sound';
 
 export interface PosCartItem {
@@ -149,7 +149,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
       onStateRefresh(res.state);
       onNotify(isAr ? 'تم فتح الوردية بنجاح' : 'Shift opened successfully', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر فتح الوردية' : 'Failed to open shift', 'error');
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر فتح الوردية. أعد المحاولة.' : 'Unable to open shift. Try again.', 'error');
     } finally {
       setOpeningShift(false);
     }
@@ -578,8 +578,26 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
         // Ignore BroadcastChannel errors
       }
       if (autoPrint) {
-        onStateRefresh(res.state, res.invoice);
-        window.setTimeout(() => window.print(), 220);
+        if (state.config.printerIp?.trim()) {
+          onStateRefresh(res.state);
+          setCompletedSale({ invoice: res.invoice, changeMinor });
+          void apiPost('/api/print/receipt', {
+            invoiceId: res.invoice.id,
+            openDrawer: hasCash && Boolean(state.config.openDrawerOnCash),
+          }).catch((printErr) => {
+            onNotify(
+              printErr instanceof Error
+                ? printErr.message
+                : isAr
+                  ? 'تعذرت الطباعة المباشرة على الطابعة الحرارية'
+                  : 'Silent thermal print failed',
+              'error'
+            );
+          });
+        } else {
+          onStateRefresh(res.state, res.invoice);
+          window.setTimeout(() => window.print(), 220);
+        }
       } else {
         onStateRefresh(res.state);
         setCompletedSale({ invoice: res.invoice, changeMinor });
@@ -587,8 +605,8 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
       onNotify(
         changeMinor > 0
           ? isAr
-            ? `تم إصدار الفاتورة ${res.invoice.invoiceNumber} — الباقي للعميل ${formatMoney(changeMinor, state.config.currency, lang)}`
-            : `Invoice ${res.invoice.invoiceNumber} issued — Change: ${formatMoney(changeMinor, state.config.currency, lang)}`
+            ? `تم إصدار الفاتورة ${res.invoice.invoiceNumber} · الباقي للعميل ${formatMoney(changeMinor, state.config.currency, lang)}`
+            : `Invoice ${res.invoice.invoiceNumber} issued · Change: ${formatMoney(changeMinor, state.config.currency, lang)}`
           : isAr
             ? `تم إصدار الفاتورة ${res.invoice.invoiceNumber} وترحيل القيود تلقائياً`
             : `Invoice ${res.invoice.invoiceNumber} finalized & posted to ledger`,
@@ -845,7 +863,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                     type="button"
                     disabled={openingShift}
                     onClick={handleQuickOpenShift}
-                    className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-extrabold text-primary-foreground hover:bg-[#9ee22d] disabled:opacity-50"
+                    className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground hover:bg-[#9ee22d] disabled:opacity-50"
                   >
                     {openingShift
                       ? isAr
@@ -948,7 +966,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setCategory(cat)}
-                      className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all ${
+                      className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors ${
                         active
                           ? 'bg-primary text-primary-foreground shadow-2xs'
                           : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -1000,7 +1018,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                       type="button"
                       disabled={isOut}
                       onClick={() => addProductToCart(product)}
-                      className={`group shadow-surface relative flex flex-col overflow-hidden rounded-[var(--radius)] border text-start transition-all duration-150 ${
+                      className={`group shadow-surface relative flex flex-col overflow-hidden rounded-[var(--radius)] border text-start transition-colors duration-150 ${
                         inCartQty > 0
                           ? 'border-primary bg-card ring-2 ring-primary/45'
                           : 'border-border bg-card hover:border-secondary/40 dark:hover:border-primary/40'
@@ -1019,7 +1037,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                           <div className="flex h-full w-full flex-col justify-between bg-gradient-to-br from-background via-card to-muted p-3">
                             <div className="flex items-center justify-between">
                               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-foreground shadow-2xs">
-                                <CategoryGlyph2027 category={catType} className="h-5 w-5" />
+                                <CategoryGlyph category={catType} className="h-5 w-5" />
                               </span>
                               <span className="font-mono-num text-[10px] font-semibold text-muted-foreground">
                                 {product.sku}
@@ -1035,7 +1053,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                           <span
                             key={inCartQty}
                             aria-label={isAr ? `في السلة ${inCartQty}` : `${inCartQty} in cart`}
-                            className="animate-badge-pop absolute top-2 end-2 flex h-7 min-w-7 items-center justify-center rounded-xl bg-primary px-2 font-mono-num text-xs font-extrabold text-primary-foreground shadow-md ring-2 ring-card"
+                            className="animate-badge-pop absolute top-2 end-2 flex h-7 min-w-7 items-center justify-center rounded-xl bg-primary px-2 font-mono-num text-xs font-bold text-primary-foreground shadow-md ring-2 ring-card"
                           >
                             {inCartQty}
                           </span>
@@ -1075,7 +1093,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                         </div>
 
                         <div className="mt-2.5 flex items-baseline justify-between border-t border-border/70 pt-2">
-                          <span className="font-mono-num text-[13.5px] font-extrabold text-foreground">
+                          <span className="font-mono-num text-[13.5px] font-bold text-foreground">
                             {formatMoney(product.priceMinor, state.config.currency, lang)}
                           </span>
                           <span
@@ -1111,14 +1129,14 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                 <div className="text-[11px] font-medium text-slate-300">
                   {isAr ? `${totalItemsCount} أصناف في السلة` : `${totalItemsCount} items in cart`}
                 </div>
-                <div className="font-mono-num text-sm font-extrabold text-white">
+                <div className="font-mono-num text-sm font-bold text-secondary-foreground">
                   {formatMoney(totals.grandTotalMinor, state.config.currency, lang)}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setMobilePane('cart')}
-                className="shrink-0 whitespace-nowrap rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-xs hover:bg-[#9ee22d]"
+                className="shrink-0 whitespace-nowrap rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[#9ee22d]"
               >
                 {isAr ? 'مراجعة والدفع' : 'Review & Pay'}
               </button>
@@ -1334,7 +1352,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                   return (
                     <div
                       key={line.productId}
-                      className={`animate-line-pop rounded-xl border p-2.5 transition-all duration-150 ${
+                      className={`animate-line-pop rounded-xl border p-2.5 transition-colors duration-150 ${
                         isEditing
                           ? 'border-primary bg-accent/60 ring-1 ring-primary/35 dark:bg-accent/20'
                           : 'border-border bg-muted/35 hover:border-secondary/30'
@@ -1396,7 +1414,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                           >
                             <Minus className="h-3.5 w-3.5" />
                           </button>
-                          <span className="w-7 text-center font-mono-num text-xs font-extrabold text-foreground">
+                          <span className="w-7 text-center font-mono-num text-xs font-bold text-foreground">
                             {line.qty}
                           </span>
                           <button
@@ -1409,7 +1427,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                           </button>
                         </div>
 
-                        <div className="min-w-[74px] text-end font-mono-num text-[13px] font-extrabold text-foreground">
+                        <div className="min-w-[74px] text-end font-mono-num text-[13px] font-bold text-foreground">
                           {formatMoney(lineTotal, state.config.currency, lang)}
                         </div>
                       </div>
@@ -1433,7 +1451,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                                           key={opt.id}
                                           type="button"
                                           onClick={() => toggleModifier(grp, opt)}
-                                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-all active:scale-95 ${
+                                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors active:scale-95 ${
                                             active
                                               ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
                                               : 'border-border bg-card text-foreground hover:border-primary/60'
@@ -1608,7 +1626,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleApplyCoupon}
-                      className="h-8 rounded-lg bg-primary px-2.5 text-[11px] font-extrabold text-primary-foreground hover:bg-[#9ee22d]"
+                      className="h-8 rounded-lg bg-primary px-2.5 text-[11px] font-bold text-primary-foreground hover:bg-[#9ee22d]"
                     >
                       {isAr ? 'تطبيق' : 'Apply'}
                     </button>
@@ -1690,7 +1708,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                 </span>
                 <span
                   data-testid="pos-grand-total"
-                  className="font-mono-num text-xl font-extrabold text-foreground"
+                  className="font-mono-num text-xl font-bold text-foreground"
                 >
                   {formatMoney(totals.grandTotalMinor, state.config.currency, lang)}
                 </span>
@@ -1732,7 +1750,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                 type="button"
                 disabled={cart.length === 0 || isBusy}
                 onClick={() => handleCheckout('CASH')}
-                className="flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-extrabold text-primary-foreground shadow-[0_4px_14px_rgba(175,243,62,0.35)] transition-all hover:bg-[#9ee22d] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45"
+                className="flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground shadow-[0_4px_14px_rgba(175,243,62,0.35)] transition-colors hover:bg-[#9ee22d] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Banknote className="h-4 w-4 stroke-[2.3]" />
                 <span>{isAr ? 'دفع نقدي' : 'Pay Cash'}</span>
@@ -1741,7 +1759,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                 type="button"
                 disabled={cart.length === 0 || isBusy}
                 onClick={() => handleCheckout('CARD_MADA')}
-                className="flex h-12 items-center justify-center gap-2 rounded-xl bg-secondary px-3 text-sm font-bold text-secondary-foreground shadow-xs transition-all hover:bg-[#1e293b] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45 dark:border dark:border-border dark:hover:bg-slate-700"
+                className="flex h-12 items-center justify-center gap-2 rounded-xl bg-secondary px-3 text-sm font-bold text-secondary-foreground shadow-xs transition-colors hover:bg-secondary/90 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45 dark:border dark:border-border dark:hover:bg-muted"
               >
                 <CreditCard className="h-4 w-4 stroke-[2.2]" />
                 <span>{isAr ? 'مدى / بطاقة' : 'Card'}</span>
@@ -1781,7 +1799,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
 
       {showHeldModal && (
         <div
-          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setShowHeldModal(false)}
           role="dialog"
           aria-modal="true"
@@ -1827,7 +1845,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                       type="button"
                       disabled={isBusy}
                       onClick={() => handleResumeHeld(h.id)}
-                      className="rounded-xl bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground hover:bg-[#9ee22d] disabled:cursor-not-allowed disabled:opacity-45"
+                      className="rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:bg-[#9ee22d] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       {isAr ? 'استرجاع' : 'Resume'}
                     </button>
@@ -1841,7 +1859,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
 
       {showTablesModal && (
         <div
-          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setShowTablesModal(false)}
           role="dialog"
           aria-modal="true"
@@ -1866,15 +1884,9 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
               {state.tables.map((t) => {
                 const selected = tableNo === t.number;
                 return (
-                  <button
+                  <div
                     key={t.id}
-                    type="button"
-                    onClick={() => {
-                      setTableNo(t.number);
-                      setOrderType('DINE_IN');
-                      setShowTablesModal(false);
-                    }}
-                    className={`flex flex-col items-start rounded-xl border p-3.5 text-start transition-colors ${
+                    className={`flex flex-col justify-between rounded-xl border p-3 transition-colors ${
                       selected
                         ? 'border-primary bg-accent ring-1 ring-primary/40'
                         : t.status === 'OCCUPIED'
@@ -1882,36 +1894,75 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                           : 'border-border bg-card hover:border-secondary/40'
                     }`}
                   >
-                    <div className="flex w-full items-center justify-between">
-                      <span className="font-mono-num text-base font-extrabold text-foreground">
-                        {t.number}
-                      </span>
-                      <span
-                        className={`text-[11px] font-bold ${
-                          t.status === 'OCCUPIED'
-                            ? 'text-amber-700 dark:text-amber-400'
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTableNo(t.number);
+                        setOrderType('DINE_IN');
+                        setShowTablesModal(false);
+                      }}
+                      className="flex w-full flex-col items-start text-start"
+                    >
+                      <div className="flex w-full items-center justify-between">
+                        <span className="font-mono-num text-base font-bold text-foreground">
+                          {t.number}
+                        </span>
+                        <span
+                          className={`text-[11px] font-bold ${
+                            t.status === 'OCCUPIED'
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : t.status === 'RESERVED'
+                                ? 'text-secondary dark:text-slate-300'
+                                : 'text-accent-foreground'
+                          }`}
+                        >
+                          {t.status === 'OCCUPIED'
+                            ? isAr ? 'مشغولة' : 'Occupied'
                             : t.status === 'RESERVED'
-                              ? 'text-secondary dark:text-slate-300'
-                              : 'text-accent-foreground'
-                        }`}
-                      >
-                        {t.status === 'OCCUPIED'
-                          ? isAr
-                            ? 'مشغولة'
-                            : 'Occupied'
-                          : t.status === 'RESERVED'
-                            ? isAr
-                              ? 'محجوزة'
-                              : 'Reserved'
-                            : isAr
-                              ? 'متاحة'
-                              : 'Available'}
-                      </span>
+                              ? isAr ? 'محجوزة' : 'Reserved'
+                              : isAr ? 'متاحة' : 'Available'}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {t.zone} · {t.seats} {isAr ? 'مقاعد' : 'seats'}
+                      </div>
+                    </button>
+                    <div className="mt-2.5 flex items-center gap-1.5 border-t border-border/60 pt-2">
+                      {t.status !== 'AVAILABLE' ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const res = await apiPost<{ state: ErpState }>(`/api/tables/${t.id}/status`, { status: 'AVAILABLE' });
+                              onStateRefresh(res.state);
+                              onNotify(isAr ? `تم تفريغ الطاولة ${t.number}` : `Table ${t.number} cleared`, 'ok');
+                            } catch (err) {
+                              onNotify(err instanceof Error ? err.message : isAr ? 'تعذر تحديث حالة الطاولة. أعد المحاولة.' : 'Unable to update table. Try again.', 'error');
+                            }
+                          }}
+                          className="w-full rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted"
+                        >
+                          {isAr ? 'تفريغ الطاولة' : 'Mark Free'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const res = await apiPost<{ state: ErpState }>(`/api/tables/${t.id}/status`, { status: 'RESERVED' });
+                              onStateRefresh(res.state);
+                              onNotify(isAr ? `تم حجز الطاولة ${t.number}` : `Table ${t.number} reserved`, 'ok');
+                            } catch (err) {
+                              onNotify(err instanceof Error ? err.message : isAr ? 'تعذر حجز الطاولة. أعد المحاولة.' : 'Unable to reserve table. Try again.', 'error');
+                            }
+                          }}
+                          className="w-full rounded-lg border border-border bg-muted/60 px-2 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          {isAr ? 'حجز' : 'Reserve'}
+                        </button>
+                      )}
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {t.zone} · {t.seats} {isAr ? 'مقاعد' : 'seats'}
-                    </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -1921,7 +1972,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
 
       {showSplitModal && (
         <div
-          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setShowSplitModal(false)}
           role="dialog"
           aria-modal="true"
@@ -2019,7 +2070,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                 <button
                   type="submit"
                   disabled={isBusy || splitDiffMinor < 0}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground hover:bg-[#9ee22d] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-[#9ee22d] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Check className="h-4 w-4 stroke-[2.5]" />
                   {isAr ? 'اعتماد وإصدار الفاتورة' : 'Confirm & Issue'}
@@ -2032,7 +2083,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
 
       {showQuickCustModal && (
         <div
-          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setShowQuickCustModal(false)}
           role="dialog"
           aria-modal="true"
@@ -2098,7 +2149,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                 <button
                   type="submit"
                   disabled={isBusy}
-                  className="rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground hover:bg-[#9ee22d] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-[#9ee22d] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {isAr ? 'حفظ وربط بالفاتورة' : 'Save & Attach'}
                 </button>
