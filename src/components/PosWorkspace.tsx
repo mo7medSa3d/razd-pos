@@ -44,7 +44,6 @@ import {
 } from '../lib/erpEngine';
 import { PRODUCT_IMAGES } from '../lib/productImages';
 import { apiPost } from '../lib/api';
-import { LifecycleBar } from './LifecycleBar';
 import { TransactionSuccessOverlay } from './TransactionSuccessOverlay';
 import { CategoryGlyph2027 } from './OdooIcons';
 import { isSoundMuted, playCheckoutChime, playScanBeep, setSoundMuted } from '../lib/sound';
@@ -108,6 +107,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
   });
   const [openingShift, setOpeningShift] = useState(false);
   const [shiftDismissed, setShiftDismissed] = useState(false);
+  const [brokenImgs, setBrokenImgs] = useState<Record<string, boolean>>({});
 
   const openShift = useMemo(() => state.shifts.find((s) => s.status === 'OPEN'), [state.shifts]);
 
@@ -155,7 +155,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
     }
   };
   const focusTimerRef = useRef<number | null>(null);
-  const isPaying = busyAction === 'pay';
+
   const isBusy = busyAction !== null;
   const [selectedCashTender, setSelectedCashTender] = useState<number | null>(null);
   const [completedSale, setCompletedSale] = useState<{
@@ -966,15 +966,6 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                   );
                 })}
               </div>
-              <div className="hidden shrink-0 items-center gap-3 text-xs text-muted-foreground 2xl:flex">
-                <span>F2 {isAr ? 'نقدي' : 'Cash'}</span>
-                <span aria-hidden="true">·</span>
-                <span>F4 {isAr ? 'بطاقة' : 'Card'}</span>
-                <span aria-hidden="true">·</span>
-                <span>F8 {isAr ? 'تعليق' : 'Hold'}</span>
-                <span aria-hidden="true">·</span>
-                <span>+/- {isAr ? 'الكمية' : 'Qty'}</span>
-              </div>
             </div>
           </div>
 
@@ -1016,11 +1007,12 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                       } ${isOut ? 'cursor-not-allowed opacity-55' : 'cursor-pointer active:scale-[0.985]'}`}
                     >
                       <div className="relative aspect-[16/11] w-full overflow-hidden border-b border-border bg-muted">
-                        {imgUrl ? (
+                        {imgUrl && !brokenImgs[product.id] ? (
                           <img
                             src={imgUrl}
                             alt={isAr ? product.nameAr : product.nameEn}
                             referrerPolicy="no-referrer"
+                            onError={() => setBrokenImgs((prev) => ({ ...prev, [product.id]: true }))}
                             className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                           />
                         ) : (
@@ -1139,39 +1131,6 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
             mobilePane === 'catalog' ? 'hidden lg:flex' : 'flex'
           }`}
         >
-          <div className="border-b border-border bg-muted/45 px-3.5 py-2">
-            <LifecycleBar
-              compact
-              stages={[
-                {
-                  id: 'select',
-                  label: isAr ? 'اختيار الأصناف' : 'Items',
-                  status: cart.length > 0 ? 'done' : 'current',
-                },
-                {
-                  id: 'review',
-                  label: isAr ? 'التخصيص' : 'Customize',
-                  status:
-                    isPaying
-                      ? 'done'
-                      : cart.length > 0 && (editingLineId !== null || showExtras)
-                        ? 'current'
-                        : cart.length > 0
-                          ? 'done'
-                          : 'upcoming',
-                },
-                {
-                  id: 'pay',
-                  label: isAr ? 'السداد والترحيل' : 'Pay & Post',
-                  status:
-                    isPaying || (cart.length > 0 && editingLineId === null && !showExtras)
-                      ? 'current'
-                      : 'upcoming',
-                },
-              ]}
-            />
-          </div>
-
           <div className="space-y-2.5 border-b border-border p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-muted p-1">
