@@ -26,7 +26,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [branchName, setBranchName] = useState(state.config.branchName);
   const [vatNumber, setVatNumber] = useState(state.config.vatNumber);
   const [country, setCountry] = useState<CountryCode>(state.config.country);
-  const [cleanStart, setCleanStart] = useState(false);
+  const [cleanStart, setCleanStart] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {

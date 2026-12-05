@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { createApp, loadServerConfig, parsePort } from './server';
+import { erpStore } from './src/lib/erpStore';
 import { apiGet, apiPost, apiRequest } from './src/lib/api';
 
 describe('RAZD POS & ERP Backend Server & API Layer', () => {
@@ -30,6 +31,7 @@ describe('RAZD POS & ERP Backend Server & API Layer', () => {
     process.env.LOG_LEVEL = 'silent';
     process.env.DATA_DIR = tmpDataDir;
     process.env.BACKUP_DIR = tmpBackupDir;
+    erpStore.resetDemo();
     const app = await createApp({
       isProd: true,
       enableVite: false,
@@ -87,6 +89,11 @@ describe('RAZD POS & ERP Backend Server & API Layer', () => {
     });
     assert.equal(disallowed.status, 403);
     assert.equal(disallowed.headers.get('access-control-allow-origin'), null);
+
+    const cap = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: 'http://localhost' },
+    });
+    assert.equal(cap.headers.get('access-control-allow-origin'), 'http://localhost');
   });
 
   it('GET /api/bootstrap returns state, trialBalance, and summary', async () => {
@@ -816,5 +823,72 @@ describe('RAZD POS & ERP Backend Server & API Layer', () => {
     } finally {
       await new Promise<void>((resolve) => mockPrinter.close(() => resolve()));
     }
+  });
+
+  it('POST /api/backup/restore restores state safely and preserves staff PIN hashes', async () => {
+    const bootRes = await fetch(`${baseUrl}/api/bootstrap`);
+    const boot = (await bootRes.json()) as { state: { config: { sellerName: string }; users: Array<{ id: string; pin: string }> } };
+    const modifiedSnapshot = structuredClone(boot.state);
+    modifiedSnapshot.config.sellerName = 'متجر مستعاد';
+
+    const restoreRes = await fetch(`${baseUrl}/api/backup/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ snapshot: modifiedSnapshot }),
+    });
+    assert.equal(restoreRes.status, 200);
+    const restored = (await restoreRes.json()) as { ok: boolean; state: { config: { sellerName: string } } };
+    assert.equal(restored.ok, true);
+    assert.equal(restored.state.config.sellerName, 'متجر مستعاد');
+
+    // Existing owner PIN still verifies even though backup snapshot had redacted empty pins
+    const pinRes = await fetch(`${baseUrl}/api/auth/verify-pin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: 'u-owner', pin: '1234' }),
+    });
+    assert.equal(pinRes.status, 200);
+  });
+
+  it('creates compressed SQLite .db.gz backups, downloads them, and restores from binary .db.gz', async () => {
+    const createRes = await fetch(`${baseUrl}/api/backup/sqlite`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(createRes.status, 200);
+    const created = (await createRes.json()) as {
+      ok: boolean;
+      backup: { filename: string; bytes: number };
+      storage: { engine: string; backupCount: number };
+    };
+    assert.equal(created.ok, true);
+    assert.ok(created.backup.filename.endsWith('.db.gz'));
+    assert.ok(created.backup.bytes > 0);
+    assert.equal(created.storage.engine, 'sqlite-wal');
+    assert.ok(created.storage.backupCount >= 1);
+
+    const dlRes = await fetch(`${baseUrl}/api/backups/${encodeURIComponent(created.backup.filename)}/download`);
+    assert.equal(dlRes.status, 200);
+    const gzBuffer = Buffer.from(await dlRes.arrayBuffer());
+    assert.equal(gzBuffer[0], 0x1f);
+    assert.equal(gzBuffer[1], 0x8b);
+
+    // Mutate state then restore from downloaded compressed .db.gz binary
+    await fetch(`${baseUrl}/api/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sellerName: 'تغيير مؤقت' }),
+    });
+
+    const restoreRes = await fetch(`${baseUrl}/api/backup/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sqliteBase64: gzBuffer.toString('base64') }),
+    });
+    assert.equal(restoreRes.status, 200);
+    const restored = (await restoreRes.json()) as { ok: boolean; state: { config: { sellerName: string } } };
+    assert.equal(restored.ok, true);
+    assert.equal(restored.state.config.sellerName, 'متجر مستعاد');
   });
 });

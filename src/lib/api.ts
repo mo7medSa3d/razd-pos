@@ -12,6 +12,50 @@ export interface BootstrapResponse {
 const DEFAULT_TIMEOUT_MS = 15_000;
 const GET_RETRY_BACKOFF_MS = 200;
 const TIMEOUT_ERROR_MSG = 'انتهت مهلة الاتصال بالخادم. أعد المحاولة.';
+const SERVER_URL_KEY = 'razd.serverUrl';
+
+export function normalizeServerUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+}
+
+export function isNativeAppShell(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.location.protocol === 'capacitor:' || window.location.protocol === 'ionic:') return true;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return Boolean(cap?.isNativePlatform?.());
+}
+
+export function getServerBaseUrl(): string {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage?.getItem(SERVER_URL_KEY) ?? '' : '';
+    return normalizeServerUrl(raw);
+  } catch {
+    return '';
+  }
+}
+
+export function setServerBaseUrl(url: string): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const clean = normalizeServerUrl(url);
+    if (clean) {
+      window.localStorage.setItem(SERVER_URL_KEY, clean);
+    } else {
+      window.localStorage.removeItem(SERVER_URL_KEY);
+    }
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+export function resolveApiUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  const base = getServerBaseUrl();
+  if (!base) return url;
+  return url.startsWith('/') ? `${base}${url}` : `${base}/${url}`;
+}
 
 function isAbortError(err: unknown): boolean {
   return err instanceof Error && err.name === 'AbortError';
@@ -54,8 +98,9 @@ async function fetchOnce(url: string, options?: RequestInit): Promise<Response> 
     }
   }
 
+  const targetUrl = resolveApiUrl(url);
   try {
-    return await fetch(url, {
+    return await fetch(targetUrl, {
       credentials: 'same-origin',
       ...options,
       headers: { 'Content-Type': 'application/json', ...(options?.headers ?? {}) },

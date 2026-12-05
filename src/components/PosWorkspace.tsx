@@ -42,7 +42,7 @@ import {
   formatMoney,
   suggestCashTenders,
 } from '../lib/erpEngine';
-import { PRODUCT_IMAGES } from '../lib/productImages';
+import { getProductImageUrl } from '../lib/productImages';
 import { apiPost } from '../lib/api';
 import { TransactionSuccessOverlay } from './TransactionSuccessOverlay';
 import { CategoryGlyph } from './RazdIcons';
@@ -1001,7 +1001,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
               <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                 {filteredProducts.map((product) => {
                   const inCartQty = qtyByProduct.get(product.id) ?? 0;
-                  const imgUrl = product.imageKey ? PRODUCT_IMAGES[product.imageKey] : undefined;
+                  const imgUrl = getProductImageUrl(product.imageKey);
                   const isOut = product.stockQty <= 0;
                   const isLow = !isOut && product.stockQty <= product.minStockQty;
                   const catType = product.category.includes('القهوة')

@@ -181,13 +181,20 @@ function buildSessionCookie(value: string, maxAgeSec: number, secure: boolean): 
   return parts.join('; ');
 }
 
+const CAPACITOR_NATIVE_ORIGINS = new Set([
+  'capacitor://localhost',
+  'ionic://localhost',
+  'http://localhost',
+  'https://localhost',
+]);
+
 function isOriginAllowedForCsrf(
   origin: string,
   hostHeader: string | undefined,
   allowedOrigins: string[],
   allowWildcard: boolean
 ): boolean {
-  if (allowWildcard || allowedOrigins.includes(origin)) return true;
+  if (allowWildcard || allowedOrigins.includes(origin) || CAPACITOR_NATIVE_ORIGINS.has(origin)) return true;
   const host = (hostHeader ?? '').trim().toLowerCase();
   if (!host) return false;
   try {
@@ -589,17 +596,20 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
   app.use((req, res, next) => {
     const origin = req.headers.origin;
+    const isOriginAllowed =
+      Boolean(origin) &&
+      (allowWildcard || allowedOrigins.includes(origin!) || CAPACITOR_NATIVE_ORIGINS.has(origin!));
     if (origin) {
       if (allowWildcard) {
         res.setHeader('Access-Control-Allow-Origin', '*');
-      } else if (allowedOrigins.includes(origin)) {
+      } else if (isOriginAllowed) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.append('Vary', 'Origin');
       } else if (req.method === 'OPTIONS' && req.path.startsWith('/api/')) {
         res.status(403).json({ error: 'المصدر غير مصرح له بالوصول (CORS)' });
         return;
       }
-      if (allowWildcard || allowedOrigins.includes(origin)) {
+      if (isOriginAllowed) {
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       }
@@ -1375,6 +1385,40 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     })
   );
 
+  app.get(
+    '/api/backups',
+    wrap(() => ({
+      backups: erpStore.listBackups(),
+      storage: erpStore.getStorageInfo(),
+    }))
+  );
+
+  app.get('/api/backups/:filename/download', (req, res) => {
+    try {
+      const filename = requireId(req.params.filename, 'اسم الملف');
+      const data = erpStore.readBackupBuffer(filename);
+      res.setHeader('Content-Type', 'application/gzip');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(data);
+    } catch (err) {
+      const { status, message } = classifyError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.post(
+    '/api/backup/sqlite',
+    wrap(() => {
+      const backup = erpStore.createSqliteBackup();
+      return {
+        ok: true,
+        backup: { filename: backup.filename, bytes: backup.bytes, createdAt: backup.createdAt },
+        backups: erpStore.listBackups(),
+        storage: erpStore.getStorageInfo(),
+      };
+    })
+  );
+
   app.post(
     '/api/backup',
     wrap((_req, res) => {
@@ -1384,6 +1428,30 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
         return;
       }
       return { ok: true, backup: storeWithBackup.createBackup() };
+    })
+  );
+
+  app.post(
+    '/api/backup/restore',
+    wrap((req) => {
+      let state: ErpState;
+      if (typeof req.body?.filename === 'string' && req.body.filename.trim()) {
+        const buf = erpStore.readBackupBuffer(req.body.filename.trim());
+        state = erpStore.restoreFromBuffer(buf, req.body?.userId);
+      } else if (typeof req.body?.sqliteBase64 === 'string' && req.body.sqliteBase64.trim()) {
+        const buf = Buffer.from(req.body.sqliteBase64.trim(), 'base64');
+        state = erpStore.restoreFromBuffer(buf, req.body?.userId);
+      } else {
+        state = erpStore.restoreBackup(req.body?.snapshot, req.body?.userId);
+      }
+      return {
+        ok: true,
+        state: sanitizeStateForClient(state),
+        trialBalance: computeTrialBalance(state.accounts, state.journalEntries),
+        summary: computeFinancialSummary(state.journalEntries, state.invoices),
+        backups: erpStore.listBackups(),
+        storage: erpStore.getStorageInfo(),
+      };
     })
   );
 

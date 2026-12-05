@@ -2,17 +2,68 @@
   "name": "razd-pos-erp",
   "private": true,
   "version": "8.1.0",
+  "description": "RAZD POS & ERP — Commercial Point of Sale, Inventory, Kitchen KDS, and Accounting Suite",
+  "author": "RAZD Systems <support@razd.pos>",
   "type": "module",
+  "main": "dist-electron/main.mjs",
   "engines": {
-    "node": ">=18.18.0"
+    "node": ">=22.5.0"
   },
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
-    "start": "node -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync(process.execPath, ['--import', 'tsx', 'server.ts'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production' } }); process.exit(r.status ?? 1);\"",
+    "start": "node -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync(process.execPath, ['--import', 'tsx', 'server.ts'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production', RAZD_CLEAN_BOOT: process.env.RAZD_CLEAN_BOOT || 'true' } }); process.exit(r.status ?? 1);\"",
     "lint": "tsc --noEmit",
     "test": "tsx --test src/lib/erpEngine.test.ts src/lib/erpStore.test.ts server.test.ts",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "desktop:bundle": "npm run build && node electron/build-backend.mjs",
+    "desktop:start": "npm run desktop:bundle && electron .",
+    "desktop:build": "npm run desktop:bundle && electron-builder",
+    "desktop:build-win": "npm run desktop:bundle && electron-builder --win",
+    "desktop:build-linux": "npm run desktop:bundle && electron-builder --linux",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
+  },
+  "build": {
+    "appId": "com.razd.pos",
+    "productName": "RAZD POS",
+    "compression": "normal",
+    "electronLanguages": [
+      "en-US",
+      "ar"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "build/icon.png",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "executableName": "razd-pos",
+      "category": "Office",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
   },
   "dependencies": {
     "express": "^4.21.2",
@@ -23,12 +74,17 @@
     "tsx": "^4.19.3"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^9.1.0",
     "@tailwindcss/vite": "~4.1.18",
     "@types/express": "^5.0.0",
     "@types/node": "^22.13.5",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "tailwindcss": "~4.1.18",
     "typescript": "^5.7.3",
     "vite": "^6.2.0"

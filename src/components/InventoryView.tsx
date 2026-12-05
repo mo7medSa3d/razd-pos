@@ -19,7 +19,7 @@ import {
 import type { ErpState, PrinterRoute, Product } from '../types/erp';
 import { computeRecipeCostMinor, formatMoney } from '../lib/erpEngine';
 import { downloadCsv, parseCsv } from '../lib/exportCsv';
-import { PRODUCT_IMAGES } from '../lib/productImages';
+import { getProductImageUrl } from '../lib/productImages';
 import { BarcodeSvg } from './QrCodeSvg';
 import { apiPost } from '../lib/api';
 import { LifecycleBar } from './LifecycleBar';
@@ -44,6 +44,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [subTab, setSubTab] = useState<'catalog' | 'purchasing' | 'recipes' | 'transfers' | 'ledger'>('catalog');
   const [search, setSearch] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [failedImgs, setFailedImgs] = useState<Record<string, boolean>>({});
 
   const [showProdModal, setShowProdModal] = useState(false);
   const [editId, setEditId] = useState<string | undefined>(undefined);
@@ -685,7 +686,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         </tr>
                       )}
                       {filteredProducts.map((p) => {
-                        const imgUrl = p.imageKey ? PRODUCT_IMAGES[p.imageKey] : undefined;
+                        const imgUrl = getProductImageUrl(p.imageKey);
                         const margin =
                           p.priceMinor > 0
                             ? Math.round(((p.priceMinor - p.costMinor) / p.priceMinor) * 100)
@@ -696,11 +697,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3">
                                 <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-border bg-muted">
-                                  {imgUrl ? (
+                                  {imgUrl && !failedImgs[p.id] ? (
                                     <img
                                       src={imgUrl}
                                       alt={p.nameAr}
                                       referrerPolicy="no-referrer"
+                                      onError={() => setFailedImgs((prev) => ({ ...prev, [p.id]: true }))}
                                       className="h-full w-full object-cover"
                                     />
                                   ) : (

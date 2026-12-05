@@ -17,7 +17,14 @@ import {
 } from 'lucide-react';
 import type { ErpState, Invoice, StaffUser } from './types/erp';
 import { computeFinancialSummary, computeTrialBalance } from './lib/erpEngine';
-import { apiPost, apiRequest, type BootstrapResponse } from './lib/api';
+import {
+  apiPost,
+  apiRequest,
+  getServerBaseUrl,
+  isNativeAppShell,
+  setServerBaseUrl,
+  type BootstrapResponse,
+} from './lib/api';
 import { PosWorkspace, type PosCartItem } from './components/PosWorkspace';
 import { OnboardingModal } from './components/OnboardingModal';
 
@@ -206,6 +213,7 @@ export default function App() {
   const [lockPin, setLockPin] = useState('');
   const [lockError, setLockError] = useState<string | null>(null);
   const [lockSubmitting, setLockSubmitting] = useState(false);
+  const [serverUrlInput, setServerUrlInput] = useState(() => getServerBaseUrl());
   const [financeSubTab, setFinanceSubTab] = useState<'pnl' | 'ledger' | 'vat' | 'shifts'>('pnl');
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
@@ -385,6 +393,15 @@ export default function App() {
   }, [activeUserId, closePinModal]);
 
   const loadBootstrap = useCallback(async () => {
+    if (isNativeAppShell() && !getServerBaseUrl()) {
+      setError(
+        isAr
+          ? 'أدخل عنوان IP الخاص بجهاز الكاشير أو السيرفر للاتصال'
+          : 'Enter your POS server IP address to connect'
+      );
+      setLoading(false);
+      return;
+    }
     bootstrapAbortRef.current?.abort();
     const controller = new AbortController();
     bootstrapAbortRef.current = controller;
@@ -517,13 +534,34 @@ export default function App() {
             {isAr ? 'تعذر الاتصال بالنظام' : 'Connection Error'}
           </h1>
           <p className="mt-2 text-xs text-muted-foreground">{errorMessage}</p>
-          <button
-            type="button"
-            onClick={loadBootstrap}
-            className="mt-4 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-[#9ee22d]"
-          >
-            {isAr ? 'إعادة المحاولة' : 'Retry'}
-          </button>
+          <div className="mt-4 space-y-2 border-t border-border pt-4 text-start">
+            <label className="block text-[11px] font-semibold text-muted-foreground">
+              {isAr ? 'عنوان السيرفر (IP جهاز الكاشير على الشبكة)' : 'POS Server Address (LAN IP or Domain)'}
+            </label>
+            <input
+              type="text"
+              inputMode="url"
+              dir="ltr"
+              value={serverUrlInput}
+              onChange={(e) => setServerUrlInput(e.target.value)}
+              placeholder="192.168.1.13:3000"
+              className="font-mono-num h-9 w-full rounded-xl border border-input bg-background px-3 text-xs text-foreground"
+            />
+          </div>
+          <div className="mt-3 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setServerBaseUrl(serverUrlInput);
+                loadBootstrap();
+              }}
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-[#9ee22d]"
+            >
+              {serverUrlInput.trim()
+                ? isAr ? 'اتصال بالسيرفر' : 'Connect'
+                : isAr ? 'إعادة المحاولة' : 'Retry'}
+            </button>
+          </div>
         </div>
       </div>
     );

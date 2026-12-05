@@ -1,19 +1,41 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ShieldCheck,
   Users,
   Tag,
   Download,
+  Upload,
   RotateCcw,
   Sun,
   Moon,
   Globe,
   Building,
   Printer,
+  Database,
 } from 'lucide-react';
 import type { CountryCode, ErpState, StaffUser, UserRole } from '../types/erp';
 import { formatMoney } from '../lib/erpEngine';
-import { apiPost } from '../lib/api';
+import { apiGet, apiPost, resolveApiUrl } from '../lib/api';
+
+interface BackupEntry {
+  filename: string;
+  bytes: number;
+  createdAt: string;
+}
+
+interface StorageInfo {
+  engine: string;
+  dbBytes: number;
+  invoiceCount: number;
+  backupCount: number;
+  lastBackupAt: string | null;
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 interface SettingsViewProps {
   state: ErpState;
@@ -67,6 +89,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [togglingCouponId, setTogglingCouponId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resettingWorkspace, setResettingWorkspace] = useState(false);
+  const [restoringBackup, setRestoringBackup] = useState(false);
+  const [creatingBackup, setCreatingBackup] = useState(false);
+  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiGet<{ backups: BackupEntry[]; storage: StorageInfo }>('/api/backups')
+      .then((res) => {
+        if (!active) return;
+        setBackups(res.backups ?? []);
+        setStorageInfo(res.storage ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [state.invoices.length, state.shifts.length]);
 
   // Keep form inputs in sync when backend config changes (e.g. workspace reset or branch switch)
   useEffect(() => {
@@ -288,7 +329,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const handleDownloadBackup = () => {
+  const handleCreateSqliteBackup = async () => {
+    if (creatingBackup) return;
+    setCreatingBackup(true);
+    try {
+      const res = await apiPost<{
+        backup: BackupEntry;
+        backups: BackupEntry[];
+        storage: StorageInfo;
+      }>('/api/backup/sqlite');
+      setBackups(res.backups ?? []);
+      setStorageInfo(res.storage ?? null);
+      onNotify(
+        isAr
+          ? `تم حفظ نسخة SQLite مضغوطة (${formatBytes(res.backup.bytes)})`
+          : `Compressed SQLite backup saved (${formatBytes(res.backup.bytes)})`,
+        'ok'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : isAr ? 'تعذر إنشاء النسخة الاحتياطية' : 'Backup failed', 'error');
+    } finally {
+      setCreatingBackup(false);
+    }
+  };
+
+  const handleDownloadJsonBackup = () => {
     const sanitizedState = {
       ...state,
       users: state.users.map(({ pin: _pin, ...u }) => u),
@@ -300,14 +365,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     a.download = `razd-erp-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    onNotify(isAr ? 'تم تنزيل نسخة احتياطية بصيغة JSON (دون رموز PIN)' : 'PIN-redacted JSON backup downloaded', 'ok');
+    onNotify(isAr ? 'تم تنزيل نسخة JSON المحمولة' : 'Portable JSON backup downloaded', 'ok');
+  };
+
+  const handleRestoreBackupEntry = async (filename: string) => {
+    if (restoringBackup) return;
+    setRestoringBackup(true);
+    try {
+      const res = await apiPost<{ state: ErpState; backups: BackupEntry[]; storage: StorageInfo }>(
+        '/api/backup/restore',
+        { filename, userId: activeUser.id }
+      );
+      setBackups(res.backups ?? []);
+      setStorageInfo(res.storage ?? null);
+      onStateRefresh(res.state);
+      onNotify(isAr ? 'تمت استعادة النسخة الاحتياطية بنجاح' : 'Backup restored successfully', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : isAr ? 'فشلت استعادة النسخة' : 'Restore failed', 'error');
+    } finally {
+      setRestoringBackup(false);
+    }
+  };
+
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || restoringBackup) return;
+    setRestoringBackup(true);
+    try {
+      let body: Record<string, unknown>;
+      if (file.name.toLowerCase().endsWith('.json')) {
+        const raw = await file.text();
+        body = { snapshot: JSON.parse(raw) as unknown, userId: activeUser.id };
+      } else {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        body = { sqliteBase64: btoa(bin), userId: activeUser.id };
+      }
+      const res = await apiPost<{ state: ErpState; backups: BackupEntry[]; storage: StorageInfo }>(
+        '/api/backup/restore',
+        body
+      );
+      setBackups(res.backups ?? []);
+      setStorageInfo(res.storage ?? null);
+      onStateRefresh(res.state);
+      onNotify(isAr ? 'تمت استعادة النسخة الاحتياطية بنجاح' : 'Backup restored successfully', 'ok');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : isAr ? 'تعذر قراءة أو استعادة ملف النسخة الاحتياطية' : 'Failed to restore backup file',
+        'error'
+      );
+    } finally {
+      setRestoringBackup(false);
+    }
   };
 
   const handleResetWorkspace = async () => {
     if (resettingWorkspace) return;
     setResettingWorkspace(true);
     try {
-      const res = await fetch('/api/demo/reset', {
+      const res = await fetch(resolveApiUrl('/api/demo/reset'), {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -737,61 +857,135 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius)] border border-border bg-card p-5 shadow-surface">
-          <div>
-            <h2 className="text-sm font-bold text-foreground">
-              {isAr ? 'النسخ الاحتياطي وإدارة البيانات' : 'Backup & Data Management'}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {isAr ? 'صدّر نسخة احتياطية JSON (دون رموز PIN) أو استعد بيانات مساحة العمل الافتراضية.' : 'Export a PIN-redacted JSON backup or restore default workspace data.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleDownloadBackup}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground hover:bg-muted"
-            >
-              <Download strokeWidth={2.1} className="h-3.5 w-3.5" />
-              {isAr ? 'تصدير JSON' : 'Export JSON'}
-            </button>
-            {confirmReset ? (
+        <div className="rounded-[var(--radius)] border border-border bg-card p-5 shadow-surface">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={resettingWorkspace}
-                  onClick={handleResetWorkspace}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-destructive px-3.5 text-xs font-bold text-destructive-foreground hover:opacity-90 disabled:opacity-50"
-                >
-                  <RotateCcw strokeWidth={2.1} className="h-3.5 w-3.5" />
-                  {resettingWorkspace
-                    ? isAr
-                      ? 'جاري الضبط...'
-                      : 'Resetting...'
-                    : isAr
-                      ? 'تأكيد إعادة الضبط'
-                      : 'Confirm Reset'}
-                </button>
-                <button
-                  type="button"
-                  disabled={resettingWorkspace}
-                  onClick={() => setConfirmReset(false)}
-                  className="inline-flex h-9 items-center rounded-xl border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50"
-                >
-                  {isAr ? 'إلغاء' : 'Cancel'}
-                </button>
+                <Database strokeWidth={2.1} className="h-4 w-4 text-accent-foreground" />
+                <h2 className="text-sm font-bold text-foreground">
+                  {isAr ? 'قاعدة البيانات والنسخ الاحتياطي (SQLite WAL)' : 'Database & Backups (SQLite WAL)'}
+                </h2>
               </div>
-            ) : (
+              <p className="mt-1 font-mono-num text-xs text-muted-foreground">
+                {storageInfo
+                  ? isAr
+                    ? `الحجم الحالي: ${formatBytes(storageInfo.dbBytes)} · الفواتير: ${storageInfo.invoiceCount} · النسخ المحفوظة: ${storageInfo.backupCount} (يُنسخ تلقائياً عند كل إغلاق وردية)`
+                    : `DB Size: ${formatBytes(storageInfo.dbBytes)} · Invoices: ${storageInfo.invoiceCount} · Saved Snapshots: ${storageInfo.backupCount}`
+                  : isAr
+                    ? 'نسخ مضغوط تلقائي (.db.gz) عند إغلاق الوردية مع احتفاظ ذكي بآخر 15 نسخة.'
+                    : 'Automatic compressed SQLite snapshots (.db.gz) with 15-copy rotation.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={restoreInputRef}
+                type="file"
+                accept=".gz,.db,.json,application/gzip,application/json"
+                onChange={handleRestoreFile}
+                className="hidden"
+              />
               <button
                 type="button"
-                onClick={() => setConfirmReset(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-destructive/30 px-3.5 text-xs font-semibold text-destructive hover:bg-destructive/10 dark:border-rose-500/35 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                disabled={creatingBackup}
+                onClick={handleCreateSqliteBackup}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-2xs hover:bg-[#9ee22d] disabled:opacity-50"
               >
-                <RotateCcw strokeWidth={2.1} className="h-3.5 w-3.5" />
-                {isAr ? 'إعادة ضبط مساحة العمل' : 'Reset Workspace'}
+                <Database strokeWidth={2.1} className="h-3.5 w-3.5" />
+                {creatingBackup ? (isAr ? 'جاري الضغط...' : 'Compressing...') : isAr ? 'نسخة مضغوطة الآن' : 'Backup Now (.db.gz)'}
               </button>
-            )}
+              <button
+                type="button"
+                disabled={restoringBackup}
+                onClick={() => restoreInputRef.current?.click()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50"
+              >
+                <Upload strokeWidth={2.1} className="h-3.5 w-3.5" />
+                {restoringBackup ? (isAr ? 'جاري الاستعادة...' : 'Restoring...') : isAr ? 'استعادة من ملف' : 'Restore File'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadJsonBackup}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                <Download strokeWidth={2.1} className="h-3.5 w-3.5" />
+                {isAr ? 'تصدير JSON' : 'Export JSON'}
+              </button>
+              {confirmReset ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={resettingWorkspace}
+                    onClick={handleResetWorkspace}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-destructive px-3.5 text-xs font-bold text-destructive-foreground hover:opacity-90 disabled:opacity-50"
+                  >
+                    <RotateCcw strokeWidth={2.1} className="h-3.5 w-3.5" />
+                    {resettingWorkspace
+                      ? isAr
+                        ? 'جاري الضبط...'
+                        : 'Resetting...'
+                      : isAr
+                        ? 'تأكيد إعادة الضبط'
+                        : 'Confirm Reset'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resettingWorkspace}
+                    onClick={() => setConfirmReset(false)}
+                    className="inline-flex h-9 items-center rounded-xl border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50"
+                  >
+                    {isAr ? 'إلغاء' : 'Cancel'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-destructive/30 px-3.5 text-xs font-semibold text-destructive hover:bg-destructive/10 dark:border-rose-500/35 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                >
+                  <RotateCcw strokeWidth={2.1} className="h-3.5 w-3.5" />
+                  {isAr ? 'إعادة ضبط مساحة العمل' : 'Reset Workspace'}
+                </button>
+              )}
+            </div>
           </div>
+
+          {backups.length > 0 && (
+            <div className="mt-4 divide-y divide-border rounded-xl border border-border bg-muted/30">
+              {backups.slice(0, 5).map((b) => (
+                <div key={b.filename} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <div className="truncate font-mono-num font-semibold text-foreground">{b.filename}</div>
+                    <div className="font-mono-num text-[11px] text-muted-foreground">
+                      {new Date(b.createdAt).toLocaleString(isAr ? 'ar-SA' : 'en-GB', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}{' '}
+                      · {formatBytes(b.bytes)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={resolveApiUrl(`/api/backups/${encodeURIComponent(b.filename)}/download`)}
+                      download={b.filename}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-[11px] font-semibold text-foreground hover:bg-muted"
+                    >
+                      <Download strokeWidth={2.1} className="h-3 w-3" />
+                      {isAr ? 'تحميل' : 'Download'}
+                    </a>
+                    <button
+                      type="button"
+                      disabled={restoringBackup}
+                      onClick={() => handleRestoreBackupEntry(b.filename)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-primary/40 bg-accent px-2.5 text-[11px] font-bold text-accent-foreground hover:bg-primary hover:text-primary-foreground disabled:opacity-50"
+                    >
+                      <RotateCcw strokeWidth={2.1} className="h-3 w-3" />
+                      {isAr ? 'استعادة' : 'Restore'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

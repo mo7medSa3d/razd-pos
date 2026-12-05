@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import type {
   AttendanceLog,
   AuditLogEntry,
@@ -66,9 +68,34 @@ function getDbPath(): string {
   return path.join(getDataDir(), 'razd.db');
 }
 
+function getBackupDir(backupDir?: string): string {
+  if (backupDir) return path.resolve(backupDir);
+  if (process.env.BACKUP_DIR) return path.resolve(process.env.BACKUP_DIR);
+  return path.join(process.cwd(), 'backups');
+}
+
+const MAX_SQLITE_BACKUPS = 15;
+const SAFE_BACKUP_FILENAME_RE = /^razd-backup-[a-zA-Z0-9._-]+\.db\.gz$/;
+const SQLITE_MAGIC = Buffer.from('SQLite format 3\0', 'ascii');
+
+export interface BackupEntry {
+  filename: string;
+  bytes: number;
+  createdAt: string;
+}
+
+export interface StorageInfo {
+  engine: 'sqlite-wal';
+  dbBytes: number;
+  invoiceCount: number;
+  backupCount: number;
+  lastBackupAt: string | null;
+}
+
 function openSqliteDb(dbPath: string): DatabaseSync {
   const db = new DatabaseSync(dbPath);
   db.exec(`
+    PRAGMA busy_timeout = 5000;
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
     CREATE TABLE IF NOT EXISTS erp_store (
@@ -89,6 +116,27 @@ function openSqliteDb(dbPath: string): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_invoices_created ON invoices_index (created_at DESC);
   `);
   return db;
+}
+
+function readStateFromSqliteFile(filePath: string, verifyIntegrity = false): ErpState | null {
+  let db: DatabaseSync | null = null;
+  try {
+    db = new DatabaseSync(filePath);
+    if (verifyIntegrity) {
+      const chk = db.prepare('PRAGMA quick_check').get() as { quick_check?: string } | undefined;
+      if (chk?.quick_check !== 'ok') return null;
+    }
+    const row = db
+      .prepare('SELECT state_json FROM erp_store WHERE id = ?')
+      .get('main') as { state_json?: string } | undefined;
+    if (!row?.state_json) return null;
+    const parsed = JSON.parse(row.state_json) as unknown;
+    return isValidErpState(parsed) ? parsed : null;
+  } catch {
+    return null;
+  } finally {
+    db?.close();
+  }
 }
 
 function isValidErpState(parsed: unknown): parsed is ErpState {
@@ -933,6 +981,87 @@ export function createInitialSeedState(): ErpState {
   return state;
 }
 
+export function createCleanStoreState(): ErpState {
+  const now = new Date().toISOString();
+  const config: TerminalConfig = {
+    tenantId: process.env.TENANT_ID?.trim() || 'razd-tenant-01',
+    terminalId: 'POS-01',
+    activeBranchId: 'br-main',
+    branchName: 'الفرع الرئيسي',
+    sellerName: 'متجري — نقطة البيع',
+    sellerNameEn: 'My Store — POS',
+    vatNumber: '300000000000003',
+    country: 'KSA',
+    currency: 'SAR',
+    vatBps: 1500,
+    loyaltyUnitMinor: 1000,
+    loyaltyPointValueMinor: 50,
+    receiptFooter: 'شكراً لزيارتكم',
+  };
+
+  return {
+    config,
+    branches: [
+      {
+        id: 'br-main',
+        code: 'MAIN-01',
+        nameAr: 'الفرع الرئيسي',
+        nameEn: 'Main Branch',
+        city: '',
+        type: 'STORE',
+        phone: '',
+        active: true,
+      },
+    ],
+    branchTransfers: [],
+    users: [
+      {
+        id: 'u-owner',
+        name: 'المدير العام',
+        role: 'OWNER',
+        pin: '1234',
+        active: true,
+        baseSalaryMinor: 0,
+        commissionBps: 0,
+      },
+    ],
+    accounts: DEFAULT_CHART_OF_ACCOUNTS.map((a) => ({ ...a })),
+    products: [],
+    rawMaterials: [],
+    wasteLogs: [],
+    tables: [
+      { id: 'tbl-1', number: 'T-01', seats: 4, zone: 'الصالة', status: 'AVAILABLE' },
+      { id: 'tbl-2', number: 'T-02', seats: 4, zone: 'الصالة', status: 'AVAILABLE' },
+      { id: 'tbl-3', number: 'T-03', seats: 2, zone: 'الصالة', status: 'AVAILABLE' },
+      { id: 'tbl-4', number: 'T-04', seats: 6, zone: 'العائلات', status: 'AVAILABLE' },
+    ],
+    customers: [],
+    suppliers: [],
+    invoices: [],
+    heldCarts: [],
+    journalEntries: [],
+    stockMovements: [],
+    expenses: [],
+    purchaseOrders: [],
+    shifts: [],
+    kdsOrders: [],
+    quotations: [],
+    coupons: [],
+    attendanceLogs: [],
+    payrollRuns: [],
+    auditLogs: [],
+    customerDisplay: {
+      mode: 'IDLE',
+      items: [],
+      subtotalMinor: 0,
+      discountMinor: 0,
+      vatMinor: 0,
+      totalMinor: 0,
+      updatedAt: now,
+    },
+  };
+}
+
 const VALID_PAYMENT_METHODS = new Set<PaymentMethod>(['CASH', 'CARD_MADA', 'INSTAPAY', 'CREDIT']);
 const VALID_KDS_STATUSES = new Set<KdsStatus>(['NEW', 'PREPARING', 'READY', 'SERVED']);
 const VALID_TABLE_STATUSES = new Set(['AVAILABLE', 'OCCUPIED', 'RESERVED'] as const);
@@ -976,20 +1105,28 @@ export class ErpStore {
   private loadFromDisk(): ErpState {
     const dbPath = getDbPath();
     if (fs.existsSync(dbPath)) {
-      let db: DatabaseSync | null = null;
+      const recovered = readStateFromSqliteFile(dbPath, true);
+      if (recovered) return recovered;
+
+      // Preserve corrupt DB evidence and attempt automatic recovery from latest compressed backup
       try {
-        db = openSqliteDb(dbPath);
-        const row = db
-          .prepare('SELECT state_json FROM erp_store WHERE id = ?')
-          .get('main') as { state_json?: string } | undefined;
-        if (row?.state_json) {
-          const parsed = JSON.parse(row.state_json) as unknown;
-          if (isValidErpState(parsed)) return parsed;
-        }
+        const quarantine = `${dbPath}.corrupt-${Date.now()}`;
+        fs.renameSync(dbPath, quarantine);
       } catch {
-        // fallback to legacy JSON store or clean seed
-      } finally {
-        db?.close();
+        // ignore rename error
+      }
+      const backupDir = getBackupDir();
+      if (fs.existsSync(backupDir)) {
+        const backups = this.listBackups(backupDir);
+        for (const b of backups) {
+          try {
+            const gz = fs.readFileSync(path.join(backupDir, b.filename));
+            const state = this.decodeBackupBuffer(gz);
+            if (state) return state;
+          } catch {
+            // try next older backup
+          }
+        }
       }
     }
 
@@ -1004,7 +1141,9 @@ export class ErpStore {
       // fallback to clean seed
     }
     // Avoid writing to disk on module import; first mutation will persist to SQLite.
-    return createInitialSeedState();
+    return process.env.RAZD_CLEAN_BOOT === 'true'
+      ? createCleanStoreState()
+      : createInitialSeedState();
   }
 
   private persist(nextState: ErpState = this.state): void {
@@ -1024,11 +1163,12 @@ export class ErpStore {
           JSON.stringify(nextState),
           new Date().toISOString()
         );
-        db.exec('DELETE FROM invoices_index');
+        const countRow = db.prepare('SELECT COUNT(*) AS cnt FROM invoices_index').get() as { cnt: number };
+        const existingCount = Number(countRow?.cnt ?? 0);
         const invStmt = db.prepare(
-          'INSERT INTO invoices_index (id, invoice_number, created_at, branch_id, total_minor, vat_minor, doc_type, tax_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT OR REPLACE INTO invoices_index (id, invoice_number, created_at, branch_id, total_minor, vat_minor, doc_type, tax_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
         );
-        for (const inv of nextState.invoices) {
+        const upsertInv = (inv: Invoice) =>
           invStmt.run(
             inv.id,
             inv.invoiceNumber,
@@ -1039,6 +1179,16 @@ export class ErpStore {
             inv.docType,
             inv.taxStatus
           );
+
+        if (nextState.invoices.length === 0) {
+          if (existingCount > 0) db.exec('DELETE FROM invoices_index');
+        } else if (existingCount === nextState.invoices.length) {
+          for (const inv of nextState.invoices.slice(0, 10)) upsertInv(inv);
+        } else if (existingCount + 1 === nextState.invoices.length) {
+          upsertInv(nextState.invoices[0]);
+        } else {
+          db.exec('DELETE FROM invoices_index');
+          for (const inv of nextState.invoices) upsertInv(inv);
         }
         db.exec('COMMIT');
       } catch (txErr) {
@@ -1068,12 +1218,172 @@ export class ErpStore {
     return structuredClone(this.state);
   }
 
+  private pruneSqliteBackups(targetDir: string, keep = MAX_SQLITE_BACKUPS): void {
+    try {
+      const files = fs
+        .readdirSync(targetDir)
+        .filter((f) => SAFE_BACKUP_FILENAME_RE.test(f))
+        .sort()
+        .reverse();
+      for (const stale of files.slice(keep)) {
+        try {
+          fs.unlinkSync(path.join(targetDir, stale));
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+    } catch {
+      // ignore missing dir
+    }
+  }
+
+  createSqliteBackup(backupDir?: string): { filename: string; filePath: string; bytes: number; createdAt: string } {
+    const targetDir = getBackupDir(backupDir);
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+
+    const dbPath = getDbPath();
+    if (!fs.existsSync(dbPath) && this.persistEnabled) {
+      this.persist();
+    }
+
+    const createdAt = new Date().toISOString();
+    const stamp = createdAt.replace(/[:.]/g, '-');
+    const unique = crypto.randomBytes(4).toString('hex');
+    const tmpVacuumPath = path.join(os.tmpdir(), `razd-vac-${process.pid}-${unique}.db`);
+    const filename = `razd-backup-${stamp}-${unique}.db.gz`;
+    const filePath = path.join(targetDir, filename);
+    const tmpGzPath = path.join(targetDir, `.${filename}.tmp`);
+
+    try {
+      if (fs.existsSync(dbPath)) {
+        const db = new DatabaseSync(dbPath);
+        try {
+          db.exec(`VACUUM INTO '${tmpVacuumPath.replace(/'/g, "''")}'`);
+        } finally {
+          db.close();
+        }
+      } else {
+        const db = openSqliteDb(tmpVacuumPath);
+        try {
+          db.prepare('INSERT OR REPLACE INTO erp_store (id, state_json, updated_at) VALUES (?, ?, ?)').run(
+            'main',
+            JSON.stringify(this.state),
+            createdAt
+          );
+        } finally {
+          db.close();
+        }
+      }
+
+      const rawDb = fs.readFileSync(tmpVacuumPath);
+      const gz = gzipSync(rawDb, { level: 6 });
+      fs.writeFileSync(tmpGzPath, gz);
+      fs.renameSync(tmpGzPath, filePath);
+      this.pruneSqliteBackups(targetDir);
+
+      return { filename, filePath, bytes: gz.byteLength, createdAt };
+    } finally {
+      for (const tmp of [tmpVacuumPath, tmpGzPath]) {
+        try {
+          if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+        } catch {
+          // ignore temp cleanup failure
+        }
+      }
+    }
+  }
+
+  listBackups(backupDir?: string): BackupEntry[] {
+    const targetDir = getBackupDir(backupDir);
+    if (!fs.existsSync(targetDir)) return [];
+    const entries: BackupEntry[] = [];
+    for (const filename of fs.readdirSync(targetDir)) {
+      if (!SAFE_BACKUP_FILENAME_RE.test(filename)) continue;
+      try {
+        const st = fs.statSync(path.join(targetDir, filename));
+        if (!st.isFile()) continue;
+        entries.push({
+          filename,
+          bytes: st.size,
+          createdAt: st.mtime.toISOString(),
+        });
+      } catch {
+        // ignore unreadable entry
+      }
+    }
+    return entries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  readBackupBuffer(filename: string, backupDir?: string): Buffer {
+    if (!SAFE_BACKUP_FILENAME_RE.test(filename)) {
+      throw new Error('اسم ملف النسخة الاحتياطية غير صالح');
+    }
+    const targetDir = getBackupDir(backupDir);
+    const fullPath = path.join(targetDir, filename);
+    if (!fs.existsSync(fullPath)) {
+      throw new Error('ملف النسخة الاحتياطية غير موجود');
+    }
+    return fs.readFileSync(fullPath);
+  }
+
+  getStorageInfo(backupDir?: string): StorageInfo {
+    const dbPath = getDbPath();
+    let dbBytes = 0;
+    try {
+      if (fs.existsSync(dbPath)) dbBytes = fs.statSync(dbPath).size;
+      const walPath = `${dbPath}-wal`;
+      if (fs.existsSync(walPath)) dbBytes += fs.statSync(walPath).size;
+    } catch {
+      dbBytes = 0;
+    }
+    const backups = this.listBackups(backupDir);
+    return {
+      engine: 'sqlite-wal',
+      dbBytes,
+      invoiceCount: this.state.invoices.length,
+      backupCount: backups.length,
+      lastBackupAt: backups[0]?.createdAt ?? null,
+    };
+  }
+
+  private decodeBackupBuffer(rawBuffer: Buffer): ErpState | null {
+    let payload = rawBuffer;
+    if (payload.length >= 2 && payload[0] === 0x1f && payload[1] === 0x8b) {
+      payload = gunzipSync(payload);
+    }
+    if (payload.length >= SQLITE_MAGIC.length && payload.subarray(0, SQLITE_MAGIC.length).equals(SQLITE_MAGIC)) {
+      const tmpPath = path.join(os.tmpdir(), `razd-restore-${process.pid}-${crypto.randomBytes(4).toString('hex')}.db`);
+      try {
+        fs.writeFileSync(tmpPath, payload);
+        return readStateFromSqliteFile(tmpPath, true);
+      } finally {
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    try {
+      const parsed = JSON.parse(payload.toString('utf8')) as unknown;
+      return isValidErpState(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  restoreFromBuffer(rawBuffer: Buffer, actorUserId?: string): ErpState {
+    const decoded = this.decodeBackupBuffer(rawBuffer);
+    if (!decoded) {
+      throw new Error('ملف النسخة الاحتياطية تالف أو غير مدعوم (يدعم .db.gz و .db و .json)');
+    }
+    return this.restoreBackup(decoded, actorUserId);
+  }
+
   createBackup(backupDir?: string): { filePath: string; bytes: number; createdAt: string } {
-    const targetDir = backupDir
-      ? path.resolve(backupDir)
-      : process.env.BACKUP_DIR
-        ? path.resolve(process.env.BACKUP_DIR)
-        : path.join(process.cwd(), 'backups');
+    const targetDir = getBackupDir(backupDir);
 
     const snapshot = structuredClone(this.state);
     for (const user of snapshot.users) {
@@ -2426,6 +2736,13 @@ export class ErpStore {
       'INFO'
     );
     this.persist();
+    if (this.persistEnabled) {
+      try {
+        this.createSqliteBackup();
+      } catch {
+        // best-effort automatic Z-report backup
+      }
+    }
     return structuredClone(shift);
   }
 
@@ -3067,6 +3384,56 @@ export class ErpStore {
       }
     }
     return { added, skipped, errors: errors.slice(0, 10) };
+  }
+
+  restoreBackup(snapshot: unknown, actorUserId?: string): ErpState {
+    const actor = this.assertManagerOrOwner(actorUserId, true);
+    if (!isValidErpState(snapshot)) {
+      throw new Error('ملف النسخة الاحتياطية غير صالح أو غير مكتمل');
+    }
+    const candidate = snapshot as ErpState;
+    if (
+      !Array.isArray(candidate.invoices) ||
+      !Array.isArray(candidate.customers) ||
+      !Array.isArray(candidate.accounts) ||
+      !Array.isArray(candidate.users) ||
+      !Array.isArray(candidate.tables)
+    ) {
+      throw new Error('هيكل ملف النسخة الاحتياطية غير صالح');
+    }
+
+    const existingPinsById = new Map(this.state.users.map((u) => [u.id, u.pin]));
+    const restoredUsers = candidate.users.map((u) => {
+      const preserved = existingPinsById.get(u.id);
+      const cleanPin = typeof u.pin === 'string' && u.pin.trim() ? u.pin.trim() : preserved || '';
+      return { ...u, pin: cleanPin };
+    });
+
+    if (!restoredUsers.some((u) => u.active && u.role === 'OWNER' && u.pin)) {
+      const currentOwner = this.state.users.find((u) => u.active && u.role === 'OWNER');
+      if (currentOwner) {
+        const idx = restoredUsers.findIndex((u) => u.id === currentOwner.id);
+        if (idx >= 0) {
+          restoredUsers[idx] = { ...restoredUsers[idx], active: true, pin: currentOwner.pin };
+        } else {
+          restoredUsers.unshift(structuredClone(currentOwner));
+        }
+      }
+    }
+
+    if (this.persistEnabled) {
+      try {
+        this.createSqliteBackup();
+      } catch {
+        // best-effort pre-restore safety snapshot
+      }
+    }
+    const next = structuredClone(candidate);
+    next.users = restoredUsers;
+    this.state = next;
+    this.recordAudit(actor.id, 'BACKUP_RESTORED', 'استعادة نسخة احتياطية كاملة للنظام', 'SENSITIVE');
+    this.persist();
+    return this.getState();
   }
 
   cleanStartStore(patch?: Partial<TerminalConfig> & { country?: CountryCode }): ErpState {
